@@ -41,11 +41,18 @@ inline constexpr int card_face_count = 2;
 // Returns false, leaving `destination` unchanged, when the text is not settings.
 [[nodiscard]] bool decode_suite_settings(const std::string& text, SuiteSettings& destination);
 [[nodiscard]] std::filesystem::path suite_settings_path();
-// Reads the settings file; without one, carries the masters and the card back
-// over from the card cabinet that held them before (cabinet-v1.txt).
+// The folder of GUI.Forms' settings store (gui_forms::Settings, identity
+// app.malkuthsoft.playsuite) for the suite: <state directory>/settings, so
+// another state folder (tests, --dev) is another set of settings, as before.
+[[nodiscard]] std::filesystem::path suite_store_directory();
+// Reads the settings store; before the store has a file, reads the older
+// settings file (playsuite-settings-v1.txt) and, without one, carries the
+// masters and the card back over from the card cabinet that held them
+// before (cabinet-v1.txt). Reading writes no settings.
 [[nodiscard]] SuiteSettings load_suite_settings();
-// Writes the settings file, then copies the masters and card back into the
-// cabinet too, so an earlier PlaySuite reading the same folder keeps them.
+// Writes the settings store, then, for one release, the older settings file
+// and the masters and card back in the cabinet too, so an earlier PlaySuite
+// reading the same folder keeps them.
 bool save_suite_settings(const SuiteSettings& settings);
 
 class SettingsStore;
