@@ -11,6 +11,8 @@ __pycache__/
 # The harness workspace (the product is the workspace root): the pinned harness,
 # the notes clones, the in-house projects clone and CI state.
 /template_harness/
+# The devkit checkout the harness is moved out of (.github/actions/harness-checkout).
+/.devkit/
 /notes/
 /notes-*/
 /projects/

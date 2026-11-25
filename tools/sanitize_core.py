@@ -34,7 +34,7 @@ import harness_smoke
 
 ROOT: Path = harness_smoke.ROOT
 HARNESS_TOOLS: Path = ROOT / 'template_harness' / 'harness'
-PROJECT_FILE: Path = ROOT / 'template_harness' / 'projects' / 'games.toml'
+PROJECT_FILE: Path = ROOT / 'harness.toml'
 LSAN_SUPPRESSIONS: Path = ROOT / 'tools' / 'sanitizer' / 'lsan.supp'
 # How many times the shell's own test timeouts (CMakeLists.txt) the sanitized tests get.
 TIMEOUT_SCALE: int = 4

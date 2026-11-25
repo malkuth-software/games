@@ -56,7 +56,7 @@ jobs:
         with:
           python-version: '3.14'
       # GUI.Forms publishes the MSYS2 tree its cache was compiled with (the harness's
-      # windows_toolchain.json names it; projects/games.toml reads GUI.Forms' releases).
+      # windows_toolchain.json names it; harness.toml reads GUI.Forms' releases).
       # Restoring it avoids the MSYS2 mirrors and guarantees the compiler the cache
       # needs; without a published tree the job stops rather than install another.
       - name: Restore GUI.Forms' Windows toolchain
