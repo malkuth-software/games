@@ -129,7 +129,7 @@ class Table final : public gf::Control, public CommandSource {
     // Flight pictures: each face, and the chosen back, printed once at the cards' device size
     // for cards in the air that have no picture of their own (a deal turns most cards over).
     // Drawn at that size or larger as a card rises, they ask the window for no minified
-    // artwork: GUI.Forms resamples every image drawn below 1x through stx_conv at each new
+    // artwork: GUI.Forms resamples every image drawn below 1x through CONV (stxlib::conv) at each new
     // device size, and the 360 x 504 artwork drawn at a card's changing size in the air cost
     // 70 to 280 ms a frame (solitaire_deal_native, 2026-11-17). Current while flight_generation_
     // is printer_.generation() (and, for the back, flight_back_design_ is back_).
