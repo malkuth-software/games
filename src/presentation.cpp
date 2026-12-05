@@ -84,7 +84,13 @@ void GameButton::on_paint(gf::Painter& p, gf::Rect) {
     // inside the part, that is r grown by half a point.
     paint_skin_part(p, *this, gf::PartRole::face, outset(r, .5), states, 5.5);
     const ButtonContentInk ink{gf::ControlVisualRole::button, states, stxlib::Optional<gf::Color>::none()};
-    paint_button_content(p, r, text.read(), ink, {down ? 1.0 : 0, down ? 1.0 : 0}, selected.read());
+    // The content is drawn at the rectangles its declaration gives: the icon and label
+    // inside r, moved a point down and right while pressed.
+    gf::PartGeometry icon_part;
+    gf::PartGeometry label_part;
+    const gf::Point pressed_offset{down ? 1.0 : 0, down ? 1.0 : 0};
+    declare_content_drawn(icon_part, label_part, r, selected.read(), false, pressed_offset, states);
+    paint_button_content(p, icon_part, label_part, display_text(), ink, selected.read());
     // The focus ring was a 1-point stroke centred on {4, 4, w - 8, h - 9}, radius 3.
     if (focus_cue_visible())
         paint_skin_part(p, *this, gf::PartRole::focus, {3.5, 3.5, b.width - 7, b.height - 8}, states, 3.5);
