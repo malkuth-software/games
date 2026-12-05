@@ -85,7 +85,7 @@ int main() { return 0; }
   endif()
 endif()
 if(GAMES_BUILD_APPLICATION AND GAMES_TOOLKIT_SOURCE_DIR STREQUAL "")
-  find_package(GUIForms 0.6 CONFIG REQUIRED COMPONENTS Application Audio TextMasks AudioLoopTransport)
+  find_package(GUIForms 1.0 CONFIG REQUIRED COMPONENTS Application Audio TextMasks AudioLoopTransport)
   set(GAMES_GUI_FORMS_INSTALLED ON)
   message(STATUS "GUI.Forms: installed package ${GUIForms_DIR}")
 elseif(GAMES_BUILD_APPLICATION)
