@@ -447,6 +447,17 @@ int main(int argc, char** argv) {
         require(distance(pixel_at(rest, cx, cy), {board_ground.blue, board_ground.green, board_ground.red, 255}) > 24,
                 "the native arrow's body is drawn");
     }
+    for (const Pair& pair : (*board).pairs) {
+        if (pair.name.rfind("arrow", 0) == 0)
+            continue;
+        const double cx = pair.left.x + column + pair.left.width * .5, cy = pair.left.y + pair.left.height * .5;
+        const Pixel face = pixel_at(rest, cx - 13, cy);
+        int strongest = 0;
+        for (double dy = -7; dy <= 7; dy += 1)
+            for (double dx = -7; dx <= 7; dx += 1)
+                strongest = std::max(strongest, distance(pixel_at(rest, cx + dx, cy + dy), face));
+        require(strongest > 40, "a native glyph is drawn");
+    }
     for (const Shot& shot : shots) {
         std::cout << shot.name << ':';
         for (const Pair& pair : (*board).pairs) {
