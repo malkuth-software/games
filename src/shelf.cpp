@@ -155,6 +155,12 @@ bool ShelfBox::step(double dt, bool reduced) {
     }
     return moving;
 }
+gf::Insets ShelfBox::visual_outsets() const noexcept {
+    // The glow (blur 14, spread 2) and the softest shadow (blur 11, offset 5 by 7),
+    // whose tail below the box still shows at 24.
+    constexpr double reach = 32;
+    return {reach, reach, reach, reach};
+}
 ShelfBox::Look ShelfBox::look() const {
     return {lift_, selected.read(), focus_cue_visible(), visual_outsets()};
 }
@@ -997,13 +1003,11 @@ SceneRect ShelfView::shelf_cover(std::size_t shelf) const {
     return device_cover(0, line - height - 8, rows_area_.width, height + 56, scene_scale_);
 }
 SceneRect ShelfView::box_cover(std::size_t box, gf::Insets outsets) const {
-    // The box with room for its shadow and its glow when chosen (the window draws its
-    // shadow past the slot as well), and its outsets.
-    constexpr double margin = 32;
+    // The box's slot grown by its outsets, where the window clips the control: its
+    // shadow and its glow when chosen reach that far.
     const gf::Rect slot = (*rows_).slots()[box];
-    return device_cover(slot.x - margin - outsets.left, slot.y - margin - outsets.top,
-                        slot.width + margin * 2 + outsets.left + outsets.right,
-                        slot.height + margin * 2 + outsets.top + outsets.bottom, scene_scale_);
+    return device_cover(slot.x - outsets.left, slot.y - outsets.top, slot.width + outsets.left + outsets.right,
+                        slot.height + outsets.top + outsets.bottom, scene_scale_);
 }
 bool ShelfView::draw_layer(std::unique_ptr<gf::PaintFramebuffer>& held, SceneLayer& layer, SceneRect cover,
                            SceneLayerKind kind, std::size_t index) {

@@ -45,6 +45,9 @@ class ShelfBox final : public gf::Button {
     // the box's hit target, focus and accessible name.
     bool drawn_by_scene = false;
     void on_focus_changed(bool focused) override;
+    // The box paints its shadow and its glow when chosen past its bounds: the window
+    // clips a control at its bounds grown by these.
+    [[nodiscard]] gf::Insets visual_outsets() const noexcept override;
     // Drops the pointer's hover: the window does not tell a box that is hidden while
     // hovered that the pointer went (docs/TOOLKIT_REQUESTS.md).
     void forget_pointer();
