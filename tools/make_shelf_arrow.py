@@ -154,7 +154,9 @@ def outline_rules(direction: str) -> list[str]:
     body's at rest and pressed (a disabled arrow is never pressed)."""
     up = direction == "up"
     base = f"shelf-arrow.{direction}"
-    plain = "border: none; box-shadow: none"
+    # The base theme's button keylines too: clipped to an outline, the rest state's
+    # bottom keyline (#b9b9b7) showed at 2x as a light line under the up arrow's stem.
+    plain = "border: none; box-shadow: none; keylines: none"
     rest, pressed = candy_centre_of(False), candy_centre_of(True)
     return [
         f"{base}::part(shadow-wide) {{ {plain}; clip-path: {polygon(outline(SHADOW_CENTRE, up, 1.04))}; }}",

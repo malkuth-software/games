@@ -440,10 +440,13 @@ int main(int argc, char** argv) {
     pointer(gf::PointerAction::up, down_centre);
 
     // The native controls draw where the hand painting did: the arrows' bodies are lit
-    // over the ground, and every glyph has ink at the middle of its button's face.
+    // over the ground, and every glyph has ink at the middle of its button's face. The
+    // arrows are sampled 0.3 down their boxes, in the lit half of the up arrow's head and
+    // of the down arrow's stem; at 0.55 both stand in the shaded half, which differs from
+    // the ground by 23 in its widest channel, the hand painting's as much as the native.
     const gf::WindowCapture& rest = shots.front().capture;
     for (const gf::Rect& box : {up_box, down_box}) {
-        const double cx = box.x + column + box.width * .5, cy = box.y + box.height * .55;
+        const double cx = box.x + column + box.width * .5, cy = box.y + box.height * .3;
         require(distance(pixel_at(rest, cx, cy), {board_ground.blue, board_ground.green, board_ground.red, 255}) > 24,
                 "the native arrow's body is drawn");
     }
@@ -457,7 +460,29 @@ int main(int argc, char** argv) {
             for (double dx = -7; dx <= 7; dx += 1)
                 strongest = std::max(strongest, distance(pixel_at(rest, cx + dx, cy + dy), face));
         require(strongest > 40, "a native glyph is drawn");
+        // Inked as the hand painting was: the smoke tone's light ink (#f2f4f8), gold's
+        // dark ink when lit, and an off switch's slash in the old red (#c82832).
+        const bool lit = pair.name == "settings-lit";
+        bool inked = false, slashed = false;
+        for (double dy = -7; dy <= 7; dy += .5)
+            for (double dx = -7; dx <= 7; dx += .5) {
+                const Pixel ink = pixel_at(rest, cx + dx, cy + dy);
+                inked = inked || (lit ? std::max({ink.r, ink.g, ink.b}) < 90
+                                      : std::min({ink.r, ink.g, ink.b}) > 200);
+                slashed = slashed || (ink.r > 150 && ink.g < 90 && ink.b < 90);
+            }
+        require(inked, "a native glyph is drawn in its tone's ink");
+        const bool off = pair.name.size() > 4 && pair.name.compare(pair.name.size() - 4, 4, "-off") == 0;
+        require(slashed == off, "an off switch's slash is red, and only an off switch has one");
     }
+    // Nothing of the base theme's button shows through the arrows' outlines: at 2x no
+    // light line lies under the up arrow's stem (its rest keyline once did).
+    const gf::WindowCapture& rest_2x = shots[1].capture;
+    for (double y = up_box.y + up_box.height * .85; y < up_box.y + up_box.height; y += .5)
+        for (double x = up_box.x + column; x < up_box.x + column + up_box.width; x += .5) {
+            const Pixel below = pixel_at(rest_2x, x, y);
+            require(std::max({below.r, below.g, below.b}) < 120, "no light line under the native up arrow");
+        }
     for (const Shot& shot : shots) {
         std::cout << shot.name << ':';
         for (const Pair& pair : (*board).pairs) {
