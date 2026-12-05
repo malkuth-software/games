@@ -171,7 +171,7 @@ gf::PartMark glyph_mark(Glyph glyph, bool crossed) {
     case Glyph::none:
         return gf::PartMark::none;
     case Glyph::back:
-        return gf::PartMark::chevron_left;
+        return gf::PartMark::back;
     case Glyph::music:
         return crossed ? gf::PartMark::music_off : gf::PartMark::music;
     case Glyph::sound:

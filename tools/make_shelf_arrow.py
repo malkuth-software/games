@@ -18,8 +18,8 @@ while pressed. Everything is written in percentages of the box, so it scales wit
 
 The painter mixed its gradients on the sRGB-encoded values, straight, each of its four
 stops at a fraction of the candy's height. The look writes the same four stops `in srgb`
-(GUI.Forms resolves such a gradient into linear-light stops that stay within a level of
-the sRGB ramp, when the theme compiles), so the colours are the painter's by construction.
+(the layer keeps them and its space, and GUI.Forms' material kernel mixes them in sRGB,
+exactly), so the colours are the painter's by construction.
 Every stop of one gradient has one alpha, or one colour, so straight and premultiplied
 mixing agree.
 """
@@ -154,7 +154,9 @@ def outline_rules(direction: str) -> list[str]:
     body's at rest and pressed (a disabled arrow is never pressed)."""
     up = direction == "up"
     base = f"shelf-arrow.{direction}"
-    plain = "border: none; box-shadow: none"
+    # The base theme's button keylines too: clipped to an outline, the rest state's
+    # bottom keyline (#b9b9b7) showed at 2x as a light line under the up arrow's stem.
+    plain = "border: none; box-shadow: none; keylines: none"
     rest, pressed = candy_centre_of(False), candy_centre_of(True)
     return [
         f"{base}::part(shadow-wide) {{ {plain}; clip-path: {polygon(outline(SHADOW_CENTRE, up, 1.04))}; }}",
