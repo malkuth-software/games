@@ -16,9 +16,12 @@ The arrow's box is 64 by 62 units (ShelfRows::arrange: 64 * scale by 62 * scale)
 candy is 60 units square, centred across and one unit above the middle, two units lower
 while pressed. Everything is written in percentages of the box, so it scales with it.
 
-The painter mixed its gradients on the sRGB-encoded values; GUI.Forms mixes in linear
-light. Stops every twentieth of the candy's height, sampled from the painter's own
-mixing, keep the two within a level or two of each other.
+The painter mixed its gradients on the sRGB-encoded values, straight, each of its four
+stops at a fraction of the candy's height. The look writes the same four stops `in srgb`
+(GUI.Forms resolves such a gradient into linear-light stops that stay within a level of
+the sRGB ramp, when the theme compiles), so the colours are the painter's by construction.
+Every stop of one gradient has one alpha, or one colour, so straight and premultiplied
+mixing agree.
 """
 from __future__ import annotations
 
@@ -87,18 +90,6 @@ def polygon(points: list[tuple[float, float]]) -> str:
     return f"polygon({pairs})"
 
 
-def shade_at(stops: list[Colour], at: list[float], t: float) -> Colour:
-    """The painter's colour at `t` of the candy's height (presentation.cpp's shade_at)."""
-    t = min(max(t, 0.0), 1.0)
-    index = 0
-    while index < 2 and t > at[index + 1]:
-        index += 1
-    span = max(1e-6, at[index + 1] - at[index])
-    f = min(max((t - at[index]) / span, 0.0), 1.0)
-    a, b = stops[index], stops[index + 1]
-    return tuple(int(round_half_away(a[c] + (b[c] - a[c]) * f)) for c in range(4))  # type: ignore[return-value]
-
-
 def round_half_away(value: float) -> float:
     return float(int(value + 0.5)) if value >= 0 else -float(int(-value + 0.5))
 
@@ -113,15 +104,14 @@ def css_colour(colour: Colour) -> str:
 
 
 def gradient(stops: list[Colour], at: list[float], top: float, opacity: float) -> str:
-    """A top-to-bottom gradient over the box matching the painter's shade over the candy,
-    which runs from `top` (box units) for the candy's 60 units."""
-    samples = sorted({round(i / 20.0, 6) for i in range(21)} | set(at))
+    """The painter's shade as a top-to-bottom gradient over the box: its own four stops, at
+    the places it put them over the candy (which runs from `top`, in box units, for the
+    candy's 60 units), mixed `in srgb` as the painter mixed them."""
     parts = []
-    for t in samples:
-        colour = faded(shade_at(stops, at, t), opacity)
+    for colour, t in zip(stops, at):
         position = (top + t * CANDY) / BOX_HEIGHT * 100
-        parts.append(f"{css_colour(colour)} {number(position)}%")
-    return "linear-gradient(to bottom, " + ", ".join(parts) + ")"
+        parts.append(f"{css_colour(faded(colour, opacity))} {number(position)}%")
+    return "linear-gradient(to bottom in srgb, " + ", ".join(parts) + ")"
 
 
 RIM = [hex_colour(0xc4cbd7), hex_colour(0x8390a6), hex_colour(0x424d65), hex_colour(0x1d2538)]
@@ -146,30 +136,51 @@ def look_of(state: str) -> tuple[str, float]:
     return state, 1.0
 
 
-def rules(direction: str, selector: str, state: str) -> list[str]:
+def candy_top_of(down: bool) -> float:
+    return 2.0 if down else 0.0
+
+
+def candy_centre_of(down: bool) -> tuple[float, float]:
+    return (BOX_WIDTH * 0.5, candy_top_of(down) + CANDY * 0.5)
+
+
+# The shadow falls 3 units below the candy at rest and 1 unit below it pressed, so it stays
+# where it is while the candy sinks onto it: one outline for every state.
+SHADOW_CENTRE = (BOX_WIDTH * 0.5, CANDY * 0.5 + 3.0)
+
+
+def outline_rules(direction: str) -> list[str]:
+    """The outlines of one direction: the shadows' for every state, the rim's and the
+    body's at rest and pressed (a disabled arrow is never pressed)."""
     up = direction == "up"
-    look, opacity = look_of(state)
-    down = look == "down"
-    candy_top = 2.0 if down else 0.0
-    candy_centre = (BOX_WIDTH * 0.5, candy_top + CANDY * 0.5)
-    # The shadow falls 3 units below the candy at rest and 1 unit below it pressed, so it
-    # stays where it is while the candy sinks onto it.
-    shadow_centre = (candy_centre[0], candy_centre[1] + (1.0 if down else 3.0))
-    shadow = int(SHADOW_ALPHA[look] * opacity)
-    base = f"shelf-arrow.{direction}{selector}"
+    base = f"shelf-arrow.{direction}"
     plain = "border: none; box-shadow: none"
-    out = [
-        f"{base}::part(shadow-wide) {{ background: {css_colour(hex_colour(SHADOW, shadow // 2))}; {plain}; "
-        f"clip-path: {polygon(outline(shadow_centre, up, 1.04))}; }}",
-        f"{base}::part(shadow) {{ background: {css_colour(hex_colour(SHADOW, shadow))}; {plain}; "
-        f"clip-path: {polygon(outline(shadow_centre, up, 1.0))}; }}",
-        f"{base}::part(rim) {{ background: {gradient(RIM, RIM_AT, candy_top, opacity)}; {plain}; "
-        f"clip-path: {polygon(outline(candy_centre, up, 1.0))}; }}",
-        f"{base}::part(body) {{ background: {gradient(LIGHT, LIGHT_AT, candy_top, opacity)}, "
-        f"{gradient(GLOSS[look], GLOSS_AT, candy_top, opacity)}; {plain}; "
-        f"clip-path: {polygon(outline(candy_centre, up, 0.956))}; }}",
+    rest, pressed = candy_centre_of(False), candy_centre_of(True)
+    return [
+        f"{base}::part(shadow-wide) {{ {plain}; clip-path: {polygon(outline(SHADOW_CENTRE, up, 1.04))}; }}",
+        f"{base}::part(shadow) {{ {plain}; clip-path: {polygon(outline(SHADOW_CENTRE, up, 1.0))}; }}",
+        f"{base}::part(rim) {{ {plain}; clip-path: {polygon(outline(rest, up, 1.0))}; }}",
+        f"{base}::part(body) {{ {plain}; clip-path: {polygon(outline(rest, up, 0.956))}; }}",
+        f"{base}:active::part(rim) {{ clip-path: {polygon(outline(pressed, up, 1.0))}; }}",
+        f"{base}:active::part(body) {{ clip-path: {polygon(outline(pressed, up, 0.956))}; }}",
+        f"{base}:active:disabled::part(rim) {{ clip-path: {polygon(outline(rest, up, 1.0))}; }}",
+        f"{base}:active:disabled::part(body) {{ clip-path: {polygon(outline(rest, up, 0.956))}; }}",
     ]
-    return out
+
+
+def colour_rules(selector: str, state: str) -> list[str]:
+    """The colours of one combination of states, for both directions."""
+    look, opacity = look_of(state)
+    top = candy_top_of(look == "down")
+    shadow = int(SHADOW_ALPHA[look] * opacity)
+    base = f"shelf-arrow{selector}"
+    return [
+        f"{base}::part(shadow-wide) {{ background: {css_colour(hex_colour(SHADOW, shadow // 2))}; }}",
+        f"{base}::part(shadow) {{ background: {css_colour(hex_colour(SHADOW, shadow))}; }}",
+        f"{base}::part(rim) {{ background: {gradient(RIM, RIM_AT, top, opacity)}; }}",
+        f"{base}::part(body) {{ background: {gradient(LIGHT, LIGHT_AT, top, opacity)}, "
+        f"{gradient(GLOSS[look], GLOSS_AT, top, opacity)}; }}",
+    ]
 
 
 # Every combination of the control's states, each given the look the painter drew in it:
@@ -219,9 +230,10 @@ FOOTER = """  </look>
 
 def build() -> str:
     lines = []
+    for selector, state in COMBINATIONS:
+        lines.extend("    " + rule for rule in colour_rules(selector, state))
     for direction in ("up", "down"):
-        for selector, state in COMBINATIONS:
-            lines.extend("    " + rule for rule in rules(direction, selector, state))
+        lines.extend("    " + rule for rule in outline_rules(direction))
     return HEADER + "\n".join(lines) + "\n" + FOOTER
 
 
