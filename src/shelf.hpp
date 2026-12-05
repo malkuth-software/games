@@ -46,6 +46,9 @@ class ShelfBox final : public gf::Button {
     // the box's hit target, focus and accessible name.
     bool drawn_by_scene = false;
     void on_focus_changed(bool focused) override;
+    // The box paints its shadow and its glow when chosen past its bounds: the window
+    // clips a control at its bounds grown by these.
+    [[nodiscard]] gf::Insets visual_outsets() const noexcept override;
     // Drops the pointer's hover: the window does not tell a box that is hidden while
     // hovered that the pointer went (docs/TOOLKIT_REQUESTS.md).
     void forget_pointer();
@@ -98,9 +101,17 @@ class ShelfRows final : public gf::Control {
   public:
     explicit ShelfRows(gf::StableId id);
     void add_box(const std::shared_ptr<ShelfBox>& box);
-    // Adds the two arrows, after the boxes so they float above them.
+    // Makes the two arrows. The shelf holds them, after its scene so they float above
+    // it, and places them at arrow_slot.
     void add_arrows();
+    [[nodiscard]] const std::shared_ptr<ShelfArrow>& arrow(bool up) const { return up ? up_ : down_; }
     void arrange(gf::Rect bounds) override;
+    // Lays out the boxes, the shelves and the arrows' slots for shelves of `size`; the
+    // same size again changes nothing. The shelf calls it as it arranges, so the arrows
+    // it holds are placed in the same pass.
+    void place(gf::Size size);
+    // Where an arrow hovers, in the shelves' own coordinates.
+    [[nodiscard]] gf::Rect arrow_slot(bool up) const { return up ? up_slot_ : down_slot_; }
     void on_paint(gf::Painter& painter, gf::Rect damage) override;
     void on_pointer_bubble(gf::PointerEvent& event) override;
     // A wheel turn over the shelves (the route's target phase and bubble, or a test):
@@ -160,6 +171,9 @@ class ShelfRows final : public gf::Control {
     std::vector<Bookend> bookends_;
     std::vector<Tag> tags_;
     std::shared_ptr<ShelfArrow> up_, down_;
+    gf::Rect up_slot_{}, down_slot_{};
+    gf::Size placed_{};
+    bool was_placed_ = false;
     int columns_ = 1;
     double pitch_ = 1, content_ = 0, offset_ = 0, target_ = 0;
     std::uint64_t arrangement_ = 0;
@@ -182,6 +196,22 @@ class LaunchCurtain final : public gf::Control {
     double progress = 0;
 };
 
+// Shows the shelf's scene: the live surface its producer draws. It stands over the
+// shelves and the boxes, which then paint nothing and only take the pointer and the
+// keyboard (the pointer passes through it), and under the arrows, the switches and the
+// launch curtain. The window copies the scene's frames straight through except where a
+// control is painted above this one, so nothing that paints nothing stands above it.
+class ShelfSurface final : public gf::Control {
+  public:
+    explicit ShelfSurface(gf::StableId id) : Control(std::move(id)) {
+        focusable = false;
+        hit_test_transparent = true;
+    }
+    void on_paint(gf::Painter& painter, gf::Rect damage) override;
+    // The scene's surface, shown once its first frame is out.
+    std::shared_ptr<gf::LiveSurface> surface;
+};
+
 // The PlaySuite main menu: a lit wall of shelves holding every game as a box,
 // a sign with the master switches and the Settings button (the switches observe the
 // SettingsStore), and a ticket describing the box under the pointer.
@@ -195,6 +225,8 @@ class ShelfView final : public gf::Control {
     void on_paint(gf::Painter& painter, gf::Rect damage) override;
     void on_key_bubble(gf::KeyEvent& e) override;
     void on_pointer_preview(gf::PointerEvent& e) override;
+    // A wheel the shelves did not take (over an arrow, say) scrolls them.
+    void on_pointer_bubble(gf::PointerEvent& e) override;
     void select(Entry entry);
     [[nodiscard]] Entry selection() const {
         return selection_;
@@ -215,6 +247,7 @@ class ShelfView final : public gf::Control {
     TextSprites& sprites_;
     std::array<std::shared_ptr<ShelfBox>, entry_count> boxes_{};
     std::shared_ptr<ShelfRows> rows_;
+    std::shared_ptr<ShelfSurface> scene_view_;
     std::shared_ptr<LaunchCurtain> curtain_;
     bool launching_ = false;
     double launch_t_ = 0;

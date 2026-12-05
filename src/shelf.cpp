@@ -155,6 +155,12 @@ bool ShelfBox::step(double dt, bool reduced) {
     }
     return moving;
 }
+gf::Insets ShelfBox::visual_outsets() const noexcept {
+    // The glow (blur 14, spread 2) and the softest shadow (blur 11, offset 5 by 7),
+    // whose tail below the box still shows at 24.
+    constexpr double reach = 32;
+    return {reach, reach, reach, reach};
+}
 ShelfBox::Look ShelfBox::look() const {
     return {lift_, selected.read(), focus_cue_visible(), visual_outsets()};
 }
@@ -278,8 +284,6 @@ void ShelfRows::add_arrows() {
     down_ = gf::make_control<ShelfArrow>(gf::StableId("shelf.rows.down"), false);
     gf::on((*up_).clicked(), *this, &ShelfRows::scroll_shelves, -1);
     gf::on((*down_).clicked(), *this, &ShelfRows::scroll_shelves, 1);
-    add_child(up_);
-    add_child(down_);
 }
 void ShelfRows::add_box(const std::shared_ptr<ShelfBox>& box) {
     boxes_.push_back(box);
@@ -287,6 +291,13 @@ void ShelfRows::add_box(const std::shared_ptr<ShelfBox>& box) {
 }
 void ShelfRows::arrange(gf::Rect bounds) {
     arrange_self(bounds);
+    place({bounds.width, bounds.height});
+}
+void ShelfRows::place(gf::Size bounds) {
+    if (was_placed_ && bounds.width == placed_.width && bounds.height == placed_.height)
+        return;
+    was_placed_ = true;
+    placed_ = bounds;
     // The boxes keep the shelf's own sizes and columns (as wide as when it had a native
     // scroll bar); the arrows hover in the room left over at the right.
     const double width = std::max(1.0, bounds.width - 24);
@@ -361,19 +372,18 @@ void ShelfRows::arrange(gf::Rect bounds) {
     const double room = std::max(1.0, bounds.width - row_right - 6);
     const double scale = std::clamp(std::min({(bounds.height - 16) / (62 * 3), room / 64, 1.5}), .6, 1.5);
     const double arrow_width = 64 * scale, arrow_height = 62 * scale, arrow_gap = arrow_height;
-    if (up_) {
-        const double x = row_right + (bounds.width - row_right - arrow_width) * .5;
-        const double y = (bounds.height - arrow_height * 2 - arrow_gap) * .5;
-        set_child_layout(up_, {x, y, arrow_width, arrow_height});
-        set_child_layout(down_, {x, y + arrow_height + arrow_gap, arrow_width, arrow_height});
-    }
+    const double arrow_x = row_right + (bounds.width - row_right - arrow_width) * .5;
+    const double arrow_y = (bounds.height - arrow_height * 2 - arrow_gap) * .5;
+    up_slot_ = {arrow_x, arrow_y, arrow_width, arrow_height};
+    down_slot_ = {arrow_x, arrow_y + arrow_height + arrow_gap, arrow_width, arrow_height};
     offset_ = std::clamp(offset_, 0.0, limit());
     target_ = std::clamp(target_, 0.0, limit());
     ++arrangement_;
     arrange_boxes();
 }
 double ShelfRows::limit() const {
-    return std::max(0.0, content_ - client_rectangle().height);
+    // The placed height: the shelf places the rows before their own arrangement.
+    return std::max(0.0, content_ - placed_.height);
 }
 void ShelfRows::arrange_boxes() {
     for (std::size_t index = 0; index < slots_.size(); ++index) {
@@ -566,6 +576,11 @@ void ShelfView::initialize_control_tree() {
         (*rows_).add_box(boxes_[static_cast<std::size_t>(entry_index(entry))]);
     (*rows_).add_arrows();
     (*rows_).wake = std::bind_front(&ShelfView::request_animation, this);
+    // The scene over the shelves, the arrows over the scene.
+    scene_view_ = gf::make_control<ShelfSurface>(gf::StableId("shelf.scene"));
+    add_child(scene_view_);
+    add_child((*rows_).arrow(true));
+    add_child((*rows_).arrow(false));
     for (int i = 0; i < 4; ++i) {
         switches_[i] = make_master_switch("shelf.", i);
         add_child(switches_[i]);
@@ -759,6 +774,12 @@ void ShelfView::arrange(gf::Rect bounds) {
     const double top = header_.height + 4, bottom = ticket_.y - 4;
     rows_area_ = {0, top, w, std::max(1.0, bottom - top)};
     set_child_layout(rows_, rows_area_);
+    (*rows_).place({rows_area_.width, rows_area_.height});
+    for (const bool up : {true, false}) {
+        const gf::Rect slot = (*rows_).arrow_slot(up);
+        set_child_layout((*rows_).arrow(up), {rows_area_.x + slot.x, rows_area_.y + slot.y, slot.width, slot.height});
+    }
+    set_child_layout(scene_view_, {0, 0, w, h});
     fixed_drawn_ = false;
     request_animation();
     set_child_layout(curtain_, {0, 0, w, h});
@@ -768,11 +789,18 @@ void ShelfView::arrange(gf::Rect bounds) {
                                         (header_.height - sw) * .5, sw, sw});
 }
 void ShelfView::on_paint(gf::Painter& p, gf::Rect) {
-    if (live_ && surface_) {
-        p.draw_live_surface(surface_, client_rectangle());
+    // Once the scene is live it draws the wall, the sign and the ticket.
+    if (live_ && surface_)
         return;
-    }
     paint_fixed(p);
+}
+void ShelfSurface::on_paint(gf::Painter& p, gf::Rect) {
+    if (surface)
+        p.draw_live_surface(surface, client_rectangle());
+}
+void ShelfView::on_pointer_bubble(gf::PointerEvent& e) {
+    if (rows_)
+        (*rows_).wheel(e);
 }
 void ShelfView::paint_fixed(gf::Painter& p) const {
     const gf::Rect b = client_rectangle();
@@ -884,11 +912,13 @@ void ShelfView::stop_scene() noexcept {
     if (surface_) {
         try {
             if (gf::Window* window = attached_window())
-                static_cast<void>((*window).withdraw_live_surface_presentation(shared_from_this(), surface_));
+                static_cast<void>((*window).withdraw_live_surface_presentation(scene_view_, surface_));
         } catch (...) {
         }
     }
     surface_.reset();
+    if (scene_view_)
+        (*scene_view_).surface.reset();
     direct_ = live_ = owed_ = false;
     fixed_frame_.reset();
     shelf_frame_.reset();
@@ -926,13 +956,11 @@ SceneRect ShelfView::shelf_cover(std::size_t shelf) const {
     return device_cover(0, line - height - 8, rows_area_.width, height + 56, scene_scale_);
 }
 SceneRect ShelfView::box_cover(std::size_t box, gf::Insets outsets) const {
-    // The box with room for its shadow and its glow when chosen (the window draws its
-    // shadow past the slot as well), and its outsets.
-    constexpr double margin = 32;
+    // The box's slot grown by its outsets, where the window clips the control: its
+    // shadow and its glow when chosen reach that far.
     const gf::Rect slot = (*rows_).slots()[box];
-    return device_cover(slot.x - margin - outsets.left, slot.y - margin - outsets.top,
-                        slot.width + margin * 2 + outsets.left + outsets.right,
-                        slot.height + margin * 2 + outsets.top + outsets.bottom, scene_scale_);
+    return device_cover(slot.x - outsets.left, slot.y - outsets.top, slot.width + outsets.left + outsets.right,
+                        slot.height + outsets.top + outsets.bottom, scene_scale_);
 }
 bool ShelfView::draw_layer(std::unique_ptr<gf::PaintFramebuffer>& held, SceneLayer& layer, SceneRect cover,
                            SceneLayerKind kind, std::size_t index) {
@@ -1014,7 +1042,7 @@ bool ShelfView::scene_frame() {
             surface_ = gf::LiveSurface::create(description);
             if (!surface_)
                 return false;
-            direct_ = (*window).queue_live_surface_presentation(shared_from_this(), surface_);
+            direct_ = (*window).queue_live_surface_presentation(scene_view_, surface_);
         }
         damage = whole;
     }
@@ -1125,9 +1153,11 @@ bool ShelfView::scene_frame() {
             (*box).drawn_by_scene = true;
             (*box).invalidate(gf::Dirty::paint);
         }
+        (*scene_view_).surface = surface_;
+        (*scene_view_).invalidate(gf::Dirty::paint);
         invalidate(gf::Dirty::paint);
     } else if (!direct_) {
-        invalidate(gf::Dirty::paint);
+        (*scene_view_).invalidate(gf::Dirty::paint);
     }
     return false;
 }
