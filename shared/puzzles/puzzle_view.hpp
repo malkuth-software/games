@@ -54,6 +54,12 @@ class PuzzleView final : public gf::Control, public CommandSource {
     bool scripted_action(std::string_view action);
     bool development = false;
     PuzzleGame game;
+    // Gems and Untangle: how many times scene part `part` (0 the scenery, 1 the animation,
+    // 2 the foreground text) has run its paint routine, which runs only when GUI.Forms
+    // records the part's retained chunk again; drawing a retained chunk runs no control code.
+    [[nodiscard]] std::uint64_t scene_part_recordings(int part) const {
+        return scene_part_recordings_[static_cast<std::size_t>(part)];
+    }
 
   private:
     void pointer_move(gf::MouseEventArgs& e);
@@ -68,6 +74,7 @@ class PuzzleView final : public gf::Control, public CommandSource {
     friend struct PuzzleFramebufferTest;
     friend struct PuzzleGemDamageTest;
     std::array<std::shared_ptr<gf::Control>, 3> scene_parts_;
+    std::array<std::uint64_t, 3> scene_part_recordings_{};
     void refresh_scene();
     void invalidate_static_scene();
     void present_framebuffer(gf::Rect damage);

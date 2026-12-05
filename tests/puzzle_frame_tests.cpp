@@ -216,6 +216,9 @@ void check_scene_retention(games::PuzzleKind kind) {
     PaintSink painter;
     flush(window, painter);
     window.reset_activity_metrics();
+    const std::uint64_t scenery_recordings = (*view).scene_part_recordings(0);
+    const std::uint64_t animation_recordings = (*view).scene_part_recordings(1);
+    const std::uint64_t text_recordings = (*view).scene_part_recordings(2);
     // Gems changes only at the ambient clock's steps (fifteen a second): let one pass in real time.
     if (kind == games::PuzzleKind::gems)
         std::this_thread::sleep_for(std::chrono::milliseconds(80));
@@ -231,7 +234,15 @@ void check_scene_retention(games::PuzzleKind kind) {
     const gf::MetricsSnapshot metrics = window.metrics().snapshot();
     require(metrics.display_chunks_rebuilt == 1,
             "Ordinary animation rebuilds only its own chunk, not scenery or text");
-    require(metrics.display_chunks_reused >= 2, "Scenery and foreground text stay retained");
+    // display_chunks_reused counts the retained chunks drawn this frame, and a frame draws only
+    // the chunks that meet its damage: the foreground text is counted only when the animation
+    // reaches it. At least the scenery under the animation is drawn from its retained chunk.
+    require(metrics.display_chunks_reused >= 1, "Scenery and foreground text stay retained");
+    require((*view).scene_part_recordings(1) > animation_recordings,
+            "The animation records its own chunk again");
+    require((*view).scene_part_recordings(0) == scenery_recordings &&
+                (*view).scene_part_recordings(2) == text_recordings,
+            "Scenery and foreground text stay retained");
     (*view).run_command("help");
     flush(window, painter);
     (*view).run_command("help");

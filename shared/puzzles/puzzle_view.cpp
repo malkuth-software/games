@@ -46,6 +46,7 @@ class PuzzleScenePart final : public gf::Control {
         hit_test_transparent = true;
     }
     void on_paint(gf::Painter& painter, gf::Rect) override {
+        ++owner_.scene_part_recordings_[static_cast<std::size_t>(part_)];
         if (owner_.surface_) {
             if (part_ == 0)
                 painter.draw_live_surface(owner_.surface_, client_rectangle());
