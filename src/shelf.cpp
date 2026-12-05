@@ -220,56 +220,6 @@ void ShelfBox::on_paint(gf::Painter& p, gf::Rect) {
 }
 
 namespace {
-// The candy arrow's outline on a 60-unit square, pointing up:
-// M 24 7 Q 30 1 36 7 L 53 23 Q 60 31 50 32 L 44 32 L 44 48 Q 44 57 35 57 L 25 57
-// Q 16 57 16 48 L 16 32 L 10 32 Q 0 31 7 23 Z
-struct CandySegment {
-    bool curve;
-    gf::Point control, end;
-};
-constexpr gf::Point candy_start{24, 7};
-constexpr CandySegment candy_path[] = {
-    {true, {30, 1}, {36, 7}},   {false, {}, {53, 23}},      {true, {60, 31}, {50, 32}},
-    {false, {}, {44, 32}},      {false, {}, {44, 48}},      {true, {44, 57}, {35, 57}},
-    {false, {}, {25, 57}},      {true, {16, 57}, {16, 48}}, {false, {}, {16, 32}},
-    {false, {}, {10, 32}},      {true, {0, 31}, {7, 23}}};
-// The outline fitted to `r`, shrunk about its centre by `scale`; a down arrow is mirrored.
-std::vector<gf::Point> candy_outline(gf::Rect r, bool up, double scale) {
-    const double cx = r.x + r.width * .5, cy = r.y + r.height * .5;
-    const double sx = r.width / 60 * scale, sy = r.height / 60 * scale;
-    struct Place {
-        double cx, cy, sx, sy;
-        bool up;
-        gf::Point operator()(gf::Point q) const {
-            return {cx + (q.x - 30) * sx, cy + ((up ? q.y : 60 - q.y) - 30) * sy};
-        }
-    };
-    const Place place{cx, cy, sx, sy, up};
-    std::vector<gf::Point> out{place(candy_start)};
-    gf::Point from = candy_start;
-    for (const CandySegment& segment : candy_path) {
-        if (segment.curve)
-            for (int i = 1; i <= 10; ++i) {
-                const double t = i / 10.0, u = 1 - t;
-                out.push_back(place({u * u * from.x + 2 * u * t * segment.control.x + t * t * segment.end.x,
-                                     u * u * from.y + 2 * u * t * segment.control.y + t * t * segment.end.y}));
-            }
-        else
-            out.push_back(place(segment.end));
-        from = segment.end;
-    }
-    return out;
-}
-constexpr gf::Color hex(unsigned value, int alpha = 255) {
-    return gf::Color::rgba(static_cast<unsigned char>(value >> 16), static_cast<unsigned char>(value >> 8),
-                           static_cast<unsigned char>(value), static_cast<unsigned char>(alpha));
-}
-// Scales every color's opacity, for a dimmed arrow.
-PolygonShade faded(PolygonShade shade, double opacity) {
-    for (gf::Color& c : shade.stops)
-        c.alpha = static_cast<unsigned char>(std::lround(c.alpha * opacity));
-    return shade;
-}
 // A title as the shelf files it: without a leading "The", ignoring case.
 std::string filed_as(const char* title) {
     std::string s = title;
@@ -288,41 +238,20 @@ bool shelved_before(Entry a, Entry b) {
     return filed_as(x.title) < filed_as(y.title);
 }
 } // namespace
-ShelfArrow::ShelfArrow(gf::StableId id, bool up) : Button(std::move(id)), up_(up) {
+ShelfArrow::ShelfArrow(gf::StableId id, bool up) : ShelfArrowControl(std::move(id)) {
     accessible_name = up ? "Move the shelves up" : "Move the shelves down";
     // The keyboard already moves through the shelves; the arrows are for the pointer.
     focusable = false;
+    // The look clips each layer to the outline pointing this way.
+    classes = std::vector<std::string>{up ? "up" : "down"};
+    gf::on(raised(), *this, &ShelfArrow::on_raised);
 }
-void ShelfArrow::on_paint(gf::Painter& p, gf::Rect) {
-    const gf::Rect b = client_rectangle();
-    const bool hot = hovered_visual() && enabled.read(), down = pressed_visual() && enabled.read();
-    const double opacity = enabled.read() ? 1 : .36;
-    // The candy fills the button less a little room for its shadow (60 in 64 by 62).
-    const double size = std::min(b.width * 60 / 64, b.height * 60 / 62), unit = size / 60;
-    const gf::Rect candy{(b.width - size) * .5, (b.height - size) * .5 - unit + (down ? 2 * unit : 0),
-                         size, size};
-    // The drop shadow, softened by a wider, fainter copy.
-    const double drop = (down ? 1 : 3) * unit;
-    const int shadow = static_cast<int>((down ? 0x40 : hot ? 0x70 : 0x46) * opacity);
-    const gf::Rect below{candy.x, candy.y + drop, candy.width, candy.height};
-    paint_polygon(p, candy_outline(below, up_, 1.04), hex(0x0a1228, shadow / 2));
-    paint_polygon(p, candy_outline(below, up_, 1), hex(0x0a1228, shadow));
-    // The pale bevelled rim, then the gloss inside it.
-    const PolygonShade rim{{hex(0xc4cbd7), hex(0x8390a6), hex(0x424d65), hex(0x1d2538)},
-                           candy.y, candy.y + candy.height, {0, .35, .75, 1}};
-    paint_polygon(p, candy_outline(candy, up_, 1), faded(rim, opacity));
-    PolygonShade gloss{{hex(0x586480), hex(0x3a445c), hex(0x283044), hex(0x343e54)},
-                       candy.y, candy.y + candy.height};
-    if (hot)
-        gloss.stops = {hex(0x707e9e), hex(0x4c5874), hex(0x364058), hex(0x46526c)};
-    if (down)
-        gloss.stops = {hex(0x283044), hex(0x283044), hex(0x3a445c), hex(0x586480)};
-    const std::vector<gf::Point> inside = candy_outline(candy, up_, .956);
-    paint_polygon(p, inside, faded(gloss, opacity));
-    // A soft light across the top of the candy.
-    const PolygonShade light{{hex(0xedf2ff, 0x40), hex(0xedf2ff, 0x0a), hex(0xedf2ff, 0), hex(0xedf2ff, 0)},
-                             candy.y, candy.y + candy.height, {0, .37, .55, 1}};
-    paint_polygon(p, inside, faded(light, opacity));
+bool ShelfArrow::perform_click() {
+    return perform("click");
+}
+void ShelfArrow::on_raised(const gf::CompositeEvent& event) {
+    if (event.name == "clicked")
+        clicked_.emit(*this);
 }
 ShelfRows::ShelfRows(gf::StableId id) : Control(std::move(id)) {
     focusable = false;

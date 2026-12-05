@@ -91,6 +91,8 @@ jobs:
         run: python3 -I tools/check_std_rules.py --config tools/std_rules.toml
       - name: Check the theme package is written from its script
         run: python3 -B tools/make_theme.py --check
+      - name: Check the shelf arrow is written from its script
+        run: python3 -B tools/make_shelf_arrow.py --check
       - name: Check each game's shipped size
         run: python3 tools/check_contribution.py prepared --runtime build/runtime-assets
       - name: Verify and archive resources

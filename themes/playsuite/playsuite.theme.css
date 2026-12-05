@@ -5,6 +5,7 @@
   --gloss-chrome-edge: #64728b;
   --gloss-chrome-ink: #172b53;
   --gloss-chrome-ink-disabled: #172b536e;
+  --gloss-slash: #c82832;
   --gloss-gold-edge: #8a6a22;
   --gloss-gold-ink: #3b2a07;
   --gloss-gold-ink-disabled: #3b2a076e;
@@ -61,9 +62,9 @@
   --game-ivory-checked-hover-edge: #9ea691;
   --game-ivory-checked-hover-ink: #2d3131;
   --game-ivory-checked-active-edge: #826431;
-  --game-ivory-checked-active-ink: #2d3131;
 }
 :root {
+  --game-ivory-checked-active-ink: #2d3131;
   --game-ivory-checked-disabled-edge: #99783e;
   --game-ivory-checked-disabled-ink: #7c6843;
   --game-ivory-hover-active-edge: #99bab8;
@@ -123,9 +124,9 @@
   --game-mint-hover-edge: #9bc1b9;
   --game-mint-hover-ink: #e2ecf2;
   --game-mint-active-edge: #7da189;
-  --game-mint-active-ink: #e2ecf2;
 }
 :root {
+  --game-mint-active-ink: #e2ecf2;
   --game-mint-disabled-edge: #5a7b6c;
   --game-mint-disabled-ink: #7b8f91;
   --game-mint-checked-hover-edge: #9ea691;
@@ -185,9 +186,9 @@
   --help-heading-focus: #6e5b25;
   --settings-heading: #8c6522;
   --card-stock: #e9e3d2;
-  --card-stock-edge: #ccc4ae;
 }
 :root {
+  --card-stock-edge: #ccc4ae;
   --card-ink: #1c1a16;
   --card-soft-ink: #6e5b25;
   --card-foil: #d6a028;
@@ -215,6 +216,8 @@ button.gloss.chrome.rounded-end:active:disabled::part(face) { background: linear
 button.gloss.chrome.rounded-end:hover:active:disabled::part(face) { background: linear-gradient(to bottom, #bac3d8 0%, #bac3d8 48%, #c6ccd8 52%, #d0d2d8 100%); border: 1px solid var(--gloss-chrome-edge); box-shadow: none; keylines: none; }
 button.gloss.chrome::part(label) { color: var(--gloss-chrome-ink); }
 button.gloss.chrome:disabled::part(label) { color: var(--gloss-chrome-ink-disabled); }
+button.gloss.chrome::part(glyph) { glyph-color: var(--gloss-chrome-ink); muted-color: var(--gloss-slash); }
+button.gloss.chrome:disabled::part(glyph) { glyph-color: var(--gloss-chrome-ink-disabled); }
 button.gloss.gold:not(.rounded-end)::part(face) { background: linear-gradient(to bottom, #fff4d6 0%, #ffe2a0 48%, #f2c766 52%, #ffe9b4 100%); border: 1px solid var(--gloss-gold-edge); box-shadow: 0 2px 2px #0a122846; keylines: #ffffff00, #ffffff96 #ffffff00 #ffffff00; }
 button.gloss.gold:not(.rounded-end):hover::part(face) { background: linear-gradient(to bottom, #fffae6 0%, #ffeab2 48%, #f8d278 52%, #fff0c8 100%); border: 1px solid var(--gloss-gold-edge); box-shadow: 0 2px 2px #0a122846; keylines: #ffffff00, #ffffff96 #ffffff00 #ffffff00; }
 button.gloss.gold:not(.rounded-end):active::part(face) { background: linear-gradient(to bottom, #f2c766 0%, #f2c766 48%, #ffe2a0 52%, #fff4d6 100%); border: 1px solid var(--gloss-gold-edge); box-shadow: none; keylines: #ffffff00, #ffffff1e #ffffff00 #ffffff00; }
@@ -233,6 +236,8 @@ button.gloss.gold.rounded-end:active:disabled::part(face) { background: linear-g
 button.gloss.gold.rounded-end:hover:active:disabled::part(face) { background: linear-gradient(to bottom, #ccba8e 0%, #ccba8e 48%, #d0c7ae 52%, #d0d0ca 100%); border: 1px solid var(--gloss-gold-edge); box-shadow: none; keylines: none; }
 button.gloss.gold::part(label) { color: var(--gloss-gold-ink); }
 button.gloss.gold:disabled::part(label) { color: var(--gloss-gold-ink-disabled); }
+button.gloss.gold::part(glyph) { glyph-color: var(--gloss-gold-ink); muted-color: var(--gloss-slash); }
+button.gloss.gold:disabled::part(glyph) { glyph-color: var(--gloss-gold-ink-disabled); }
 button.gloss.navy:not(.rounded-end)::part(face) { background: linear-gradient(to bottom, #5a7fd6 0%, #2a4ea8 48%, #17347f 52%, #3a5fbd 100%); border: 1px solid var(--gloss-navy-edge); box-shadow: 0 2px 2px #0a122846; keylines: #ffffff00, #ffffff96 #ffffff00 #ffffff00; }
 button.gloss.navy:not(.rounded-end):hover::part(face) { background: linear-gradient(to bottom, #7094e8 0%, #3a60be 48%, #224296 52%, #4c72d0 100%); border: 1px solid var(--gloss-navy-edge); box-shadow: 0 2px 2px #0a122846; keylines: #ffffff00, #ffffff96 #ffffff00 #ffffff00; }
 button.gloss.navy:not(.rounded-end):active::part(face) { background: linear-gradient(to bottom, #17347f 0%, #17347f 48%, #2a4ea8 52%, #5a7fd6 100%); border: 1px solid var(--gloss-navy-edge); box-shadow: none; keylines: #ffffff00, #ffffff1e #ffffff00 #ffffff00; }
@@ -251,6 +256,8 @@ button.gloss.navy.rounded-end:active:disabled::part(face) { background: linear-g
 button.gloss.navy.rounded-end:hover:active:disabled::part(face) { background: linear-gradient(to bottom, #566b9e 0%, #566b9e 48%, #637bb4 52%, #8198cb 100%); border: 1px solid var(--gloss-navy-edge); box-shadow: none; keylines: none; }
 button.gloss.navy::part(label) { color: var(--gloss-navy-ink); }
 button.gloss.navy:disabled::part(label) { color: var(--gloss-navy-ink-disabled); }
+button.gloss.navy::part(glyph) { glyph-color: var(--gloss-navy-ink); muted-color: var(--gloss-slash); }
+button.gloss.navy:disabled::part(glyph) { glyph-color: var(--gloss-navy-ink-disabled); }
 button.gloss.smoke:not(.rounded-end)::part(face) { background: linear-gradient(to bottom, #586480eb 0%, #3a445ceb 48%, #283044eb 52%, #343e54eb 100%); border: 1px solid var(--gloss-smoke-edge); box-shadow: 0 2px 2px #0a122846; keylines: #ffffff00, #ffffff28 #ffffff00 #ffffff00; }
 button.gloss.smoke:not(.rounded-end):hover::part(face) { background: linear-gradient(to bottom, #707e9ef5 0%, #4c5874f5 48%, #364058f5 52%, #46526cf5 100%); border: 1px solid var(--gloss-smoke-edge); box-shadow: 0 2px 2px #0a122846; keylines: #ffffff00, #ffffff28 #ffffff00 #ffffff00; }
 button.gloss.smoke:not(.rounded-end):active::part(face) { background: linear-gradient(to bottom, #283044eb 0%, #283044eb 48%, #3a445ceb 52%, #586480eb 100%); border: 1px solid var(--gloss-smoke-edge); box-shadow: none; keylines: #ffffff00, #ffffff28 #ffffff00 #ffffff00; }
@@ -269,6 +276,8 @@ button.gloss.smoke.rounded-end:active:disabled::part(face) { background: linear-
 button.gloss.smoke.rounded-end:hover:active:disabled::part(face) { background: linear-gradient(to bottom, #61697cf5 0%, #61697cf5 48%, #6d778bf5 52%, #818ca3f5 100%); border: 1px solid var(--gloss-smoke-edge); box-shadow: none; keylines: none; }
 button.gloss.smoke::part(label) { color: var(--gloss-smoke-ink); }
 button.gloss.smoke:disabled::part(label) { color: var(--gloss-smoke-ink-disabled); }
+button.gloss.smoke::part(glyph) { glyph-color: var(--gloss-smoke-ink); muted-color: var(--gloss-slash); }
+button.gloss.smoke:disabled::part(glyph) { glyph-color: var(--gloss-smoke-ink-disabled); }
 button.gloss:checked:not(.rounded-end)::part(face) { background: linear-gradient(to bottom, #fff4d6 0%, #ffe2a0 48%, #f2c766 52%, #ffe9b4 100%); border: 1px solid var(--gloss-gold-edge); box-shadow: 0 2px 2px #0a122846; keylines: #ffffff00, #ffffff96 #ffffff00 #ffffff00; }
 button.gloss:checked:not(.rounded-end):hover::part(face) { background: linear-gradient(to bottom, #fffae6 0%, #ffeab2 48%, #f8d278 52%, #fff0c8 100%); border: 1px solid var(--gloss-gold-edge); box-shadow: 0 2px 2px #0a122846; keylines: #ffffff00, #ffffff96 #ffffff00 #ffffff00; }
 button.gloss:checked:not(.rounded-end):active::part(face) { background: linear-gradient(to bottom, #f2c766 0%, #f2c766 48%, #ffe2a0 52%, #fff4d6 100%); border: 1px solid var(--gloss-gold-edge); box-shadow: none; keylines: #ffffff00, #ffffff1e #ffffff00 #ffffff00; }
@@ -287,6 +296,8 @@ button.gloss:checked.rounded-end:active:disabled::part(face) { background: linea
 button.gloss:checked.rounded-end:hover:active:disabled::part(face) { background: linear-gradient(to bottom, #ccba8e 0%, #ccba8e 48%, #d0c7ae 52%, #d0d0ca 100%); border: 1px solid var(--gloss-gold-edge); box-shadow: none; keylines: none; }
 button.gloss:checked::part(label) { color: var(--gloss-gold-ink); }
 button.gloss:checked:disabled::part(label) { color: var(--gloss-gold-ink-disabled); }
+button.gloss:checked::part(glyph) { glyph-color: var(--gloss-gold-ink); muted-color: var(--gloss-slash); }
+button.gloss:checked:disabled::part(glyph) { glyph-color: var(--gloss-gold-ink-disabled); }
 button.gloss::part(focus) { border: 2px solid var(--gloss-ring); background: transparent; box-shadow: none; }
 
 /* The game panels' buttons (GameButton: the card table, the puzzles). A button.game-button carries its skin as a class; chosen is :checked. */

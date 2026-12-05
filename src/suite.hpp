@@ -95,8 +95,8 @@ struct GlossState {
 // (SuiteButton, the settings controls) paint their parts through the theme instead:
 // themes/playsuite gives the same colours to button.gloss and its tone classes.
 void paint_gloss(gf::Painter& p, gf::Rect r, double radius, GlossTone tone, GlossState state);
-// The gloss's ink, for the marks controls still draw in code (paint_glyph, the check
-// tick: the theme has no app-defined marks yet). Matches the sheet's gloss-*-ink roles.
+// The gloss's ink, for the marks still drawn in code (a puzzle banner's check tick).
+// Matches the sheet's gloss-*-ink roles.
 gf::Color gloss_ink(GlossTone tone, bool enabled = true);
 // The class themes/playsuite gives each tone (button.gloss.chrome, ...).
 const char* gloss_class(GlossTone tone);
@@ -114,8 +114,11 @@ void paint_skin_part(gf::Painter& p, const gf::Control& control, gf::PartRole ro
                      gf::AnatomyStateSet states, std::optional<double> radius,
                      gf::ControlVisualRole family = gf::ControlVisualRole::button);
 
-enum class Glyph { none, back, play, music, sound, motion, more, settings };
-void paint_glyph(gf::Painter& p, gf::Rect r, Glyph glyph, gf::Color ink, bool crossed = false);
+// A SuiteButton's glyph. GUI.Forms draws each as a part mark in the theme's glyph ink
+// (button.gloss::part(glyph)); a crossed switch shows the mark's _off form, slashed in
+// the part's muted colour.
+enum class Glyph { none, back, music, sound, motion, more, settings };
+[[nodiscard]] gf::PartMark glyph_mark(Glyph glyph, bool crossed);
 
 // How a switch bound to a command shows the command's checked state (the button's
 // selected state): slashed in red, or lit gold.

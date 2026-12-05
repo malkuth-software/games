@@ -43,6 +43,10 @@ target_include_directories(game_ui PUBLIC src PRIVATE shared/felt)
 # generates from controls/command-capsule.control. capsule.hpp includes the generated header,
 # so every target that includes it (the tests) sees the generated directory.
 gui_forms_add_control(game_ui controls/command-capsule.control CLASS CommandCapsuleControl NAMESPACE games)
+# The shelf's scroll arrows are a composite too (owner ruling, 2026-12-04): ShelfArrow
+# (src/shelf.hpp) derives from the class generated from controls/shelf-arrow.control, which
+# tools/make_shelf_arrow.py writes from the candy outline.
+gui_forms_add_control(game_ui controls/shelf-arrow.control CLASS ShelfArrowControl NAMESPACE games)
 target_include_directories(game_ui PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/gui_forms_controls")
 # The capsule title's app-loaded face (src/capsule_title_face.cpp) uses GUI.Forms' app-font
 # API (claude/app-fonts); with the option off the bundled fallback draws it.
@@ -210,6 +214,13 @@ gui_forms_add_theme(playsuite_theme_tests themes/playsuite FUNCTION playsuite_th
                     FORMS forms/playsuite.form)
 add_test(NAME playsuite_theme COMMAND playsuite_theme_tests)
 set_tests_properties(playsuite_theme PROPERTIES ENVIRONMENT "GAMES_ASSET_DIR=${GAMES_RUNTIME_ASSET_DIR}")
+# The capsule's glyphs and the shelf's arrows before and after they became GUI.Forms native,
+# drawn windowless side by side; `native_capsule_capture_tests <directory>` writes the PNGs.
+add_executable(native_capsule_capture_tests tests/native_capsule_capture_tests.cpp)
+target_link_libraries(native_capsule_capture_tests PRIVATE game_ui)
+gui_forms_add_theme(native_capsule_capture_tests themes/playsuite FUNCTION playsuite_theme NAMESPACE games)
+add_test(NAME native_capsule_capture COMMAND native_capsule_capture_tests)
+set_tests_properties(native_capsule_capture PROPERTIES ENVIRONMENT "GAMES_ASSET_DIR=${GAMES_RUNTIME_ASSET_DIR}")
 # The held-key query the steering games read (games::key_held): focus, release, deactivation.
 add_executable(held_keys_tests tests/held_keys_tests.cpp)
 target_link_libraries(held_keys_tests PRIVATE game_ui)

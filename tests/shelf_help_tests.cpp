@@ -102,10 +102,10 @@ int main() {
         assert((*shelf).selection() == first);
         assert_revealed(*box(*shelf, first), *rows);
         // The side arrows: dimmed toward an end with no more shelf; a press moves a shelf.
-        const std::shared_ptr<gf::Button> up =
-            std::dynamic_pointer_cast<gf::Button>(find_control(*shelf, "shelf.rows.up"));
-        const std::shared_ptr<gf::Button> down =
-            std::dynamic_pointer_cast<gf::Button>(find_control(*shelf, "shelf.rows.down"));
+        const std::shared_ptr<ShelfArrow> up =
+            std::dynamic_pointer_cast<ShelfArrow>(find_control(*shelf, "shelf.rows.up"));
+        const std::shared_ptr<ShelfArrow> down =
+            std::dynamic_pointer_cast<ShelfArrow>(find_control(*shelf, "shelf.rows.down"));
         assert(up && down && (*up).visible.read() && (*down).visible.read() && !(*up).enabled.read());
         assert((*down).enabled.read() == (*rows).scrollable());
         if ((*rows).scrollable()) {

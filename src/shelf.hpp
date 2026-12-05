@@ -1,5 +1,6 @@
 #pragma once
 #include "gui_forms/timer.hpp"
+#include "shelf_arrow_control.hpp"  // generated from controls/shelf-arrow.control
 #include "suite.hpp"
 #include "suite_model.hpp"
 #include "text_sprites.hpp"
@@ -46,14 +47,20 @@ class ShelfBox final : public gf::Button {
 };
 
 // One of the shelf's scroll arrows: a plump candy arrow in the game bar's smoky blue,
-// with a pale bevelled rim, lit from above (the October 1 shelf proposal).
-class ShelfArrow final : public gf::Button {
+// with a pale bevelled rim, lit from above (the October 1 shelf proposal). A GUI.Forms
+// composite (controls/shelf-arrow.control, written by tools/make_shelf_arrow.py): the
+// theme engine draws it, and this class names the direction and forwards the click.
+class ShelfArrow final : public ShelfArrowControl {
   public:
     ShelfArrow(gf::StableId id, bool up);
-    void on_paint(gf::Painter& painter, gf::Rect damage) override;
+    // Raised when the arrow is pressed and released over it, or clicked by perform_click.
+    [[nodiscard]] gf::Event<ShelfArrow&>& clicked() noexcept { return clicked_; }
+    // Runs the document's click command; false when the arrow is disabled.
+    bool perform_click();
 
   private:
-    bool up_;
+    void on_raised(const gf::CompositeEvent& event);
+    gf::Event<ShelfArrow&> clicked_;
 };
 
 // The scrolling part of the shelf owns box layout and the planks beneath them. It

@@ -187,6 +187,11 @@ def gloss_face(sheet: Sheet, tone: str, hot: bool, down: bool, disabled: bool, s
     return declarations
 
 
+# The slash across a switch's glyph when it is off (paint_glyph's rgb(200, 40, 50), drawn
+# whatever the tone and the state).
+GLOSS_SLASH = rgb(200, 40, 50)
+
+
 def write_gloss(sheet: Sheet) -> None:
     sheet.comment("The gloss (SuiteButton: the capsule, the shelf's switches, the settings chips, "
                   "Rock Stack's buttons). A button.gloss carries its tone as a class; lit (checked) "
@@ -210,6 +215,11 @@ def write_gloss(sheet: Sheet) -> None:
             label_base = "button.gloss:checked" if lit else f"button.gloss.{tone}"
             sheet.rule(f"{label_base}::part(label)", [f"color: {ink}"])
             sheet.rule(f"{label_base}:disabled::part(label)", [f"color: {ink_disabled}"])
+            # The glyph (the engine's marks: music, speaker, motion, gear, ellipsis, the
+            # back chevron) in the label's ink; an _off mark's slash is the muted colour.
+            slash = sheet.role("gloss-slash", GLOSS_SLASH)
+            sheet.rule(f"{label_base}::part(glyph)", [f"glyph-color: {ink}", f"muted-color: {slash}"])
+            sheet.rule(f"{label_base}:disabled::part(glyph)", [f"glyph-color: {ink_disabled}"])
     ring = sheet.role("gloss-ring", GLOSS_RING)
     sheet.rule("button.gloss::part(focus)",
                [f"border: 2px solid {ring}", "background: transparent", "box-shadow: none"])

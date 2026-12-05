@@ -139,8 +139,10 @@ is now a GUI.Forms composite:
   `GAMES_GUI_FORMS_APP_FONTS` is ON by default; OFF builds against a GUI.Forms without the API, and the
   bundled control face (bold, slightly smaller and tighter) draws the title, as it does when the family is
   refused, quarantined or unloaded.
-- Still hand-drawn: the buttons' glyphs (`SuiteButton::paint_glyph`), expressible as button images or
-  stock icons the theme replaces by name. Product work, not a gap.
+- The buttons' glyphs are GUI.Forms part marks (`claude/ck-native-capsule`, owner ruling 2026-12-04):
+  ellipsis, music, speaker, motion, gear and their `_off` forms, inked by `button.gloss::part(glyph)`;
+  `SuiteButton::paint_glyph` is gone. The shelf's scroll arrows are the composite
+  `controls/shelf-arrow.control`, drawn by the theme engine from clip-path layers.
 - Pocket Library's shell copy (its src/capsule.cpp) is unchanged; it can follow once this is built.
 
 ## The #483 port (`claude/conformance-port`)
