@@ -62,7 +62,7 @@ jobs:
           PUBLISH_REQUESTED: ${{ inputs.publish }}
         run: python3 tools/publication_version.py
       - name: Test module asset and release contracts
-        run: python3 -m unittest discover -s tests -p test_modular_assets_release.py
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
       - uses: actions/cache@v4
         id: runtime-cache
         with:

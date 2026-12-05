@@ -20,6 +20,17 @@ SYSTEM = {"kernel32.dll", "user32.dll", "gdi32.dll", "advapi32.dll", "comdlg32.d
           "dbghelp.dll", "psapi.dll", "userenv.dll", "iphlpapi.dll", "uiautomationcore.dll"}
 
 
+# The Windows targets (owner, 2026-12-05): x86_64- and aarch64-pc-windows-msvc,
+# packaged separately under their platform names (windows-x64, windows-arm64).
+ARCHES = ("x64", "arm64")
+
+
+def default_arch():
+    """The target CI names (HARNESS_WINDOWS_ARCH, template_harness harness/windows_target.py), else x64."""
+    named = os.environ.get("HARNESS_WINDOWS_ARCH", "").strip().lower()
+    return named if named in ARCHES else "x64"
+
+
 def find_makensis():
     """The official NSIS when the machine has it (GitHub's Windows image ships 3.10),
     otherwise the one on PATH. MSYS2's NSIS 3.13 pairs 32-bit installer stubs with
@@ -34,9 +45,9 @@ def find_makensis():
     return "makensis"
 
 
-def make_installer(bundle, output):
+def make_installer(bundle, output, arch="x64"):
     version = project_version()
-    installer = output / ("playsuite-" + version + "-windows-x64-setup.exe")
+    installer = output / ("playsuite-" + version + "-windows-" + arch + "-setup.exe")
     script = output / "games-installer.nsi"
     key = '"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\' + WINDOWS_UNINSTALL_KEY + '"'
     menu = "$SMPROGRAMS\\" + VENDOR
@@ -105,6 +116,8 @@ def main():
     parser.add_argument("--runtime-dir", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=Path("dist"))
     parser.add_argument("--installer", action="store_true")
+    parser.add_argument("--arch", choices=ARCHES, default=default_arch(),
+                        help="the Windows target the build was for (default: HARNESS_WINDOWS_ARCH, else x64)")
     args = parser.parse_args()
     output = args.output.resolve()
     bundle = output / "PlaySuite"
@@ -147,14 +160,14 @@ def main():
     # LLVM's libc++ and libunwind (a CLANG64 build)
     if bundled & {"libc++.dll", "libunwind.dll"}:
         shutil.copytree(ROOT / "packaging/licenses/llvm", runtime_notices / "LLVM")
-    write_manifest(bundle, "Windows", "x64", args.source_revision)
-    archive = output / ("playsuite-" + project_version() + "-windows-x64.zip")
+    write_manifest(bundle, "Windows", args.arch, args.source_revision)
+    archive = output / ("playsuite-" + project_version() + "-windows-" + args.arch + ".zip")
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as compressed:
         for path in sorted(bundle.rglob("*")):
             if path.is_file():
                 compressed.write(path, "PlaySuite/" + path.relative_to(bundle).as_posix())
     if args.installer:
-        make_installer(bundle, output)
+        make_installer(bundle, output, args.arch)
     print(archive)
 
 

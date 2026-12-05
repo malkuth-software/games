@@ -39,7 +39,7 @@ TOOLCHAIN_FILE: Path = ROOT / 'template_harness' / 'harness' / 'cmake' / 'llvm22
 ENV_PREFIX: str = 'GAMES'
 RUNTIME_VARIABLE: str = ENV_PREFIX + '_LLVM_RUNTIME'
 MACOS_RUNTIME: Path = ROOT / '.build' / 'toolchain' / 'llvm-22.1.8-macos14'
-PLATFORMS: tuple[str, ...] = ('windows-x64', 'linux-x64', 'linux-arm64', 'macos-arm64')
+PLATFORMS: tuple[str, ...] = ('windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-arm64')
 SMOKE_TARGET: str = 'storage_tests'
 SMOKE_TEST: str = '^storage$'
 
@@ -49,7 +49,11 @@ def host_platform_name() -> str:
     machine: str = host_platform.machine().lower()
     arm: bool = machine in ('arm64', 'aarch64')
     if sys.platform == 'win32':
-        return 'windows-x64'
+        # The target CI names first (HARNESS_WINDOWS_ARCH): an emulated x64 Python reports AMD64 on arm64.
+        named: str = os.environ.get('HARNESS_WINDOWS_ARCH', '').strip().lower()
+        if named in ('x64', 'arm64'):
+            return 'windows-' + named
+        return 'windows-arm64' if arm else 'windows-x64'
     if sys.platform == 'darwin':
         return 'macos-arm64'
     result: str = 'linux-arm64' if arm else 'linux-x64'
