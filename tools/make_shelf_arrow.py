@@ -18,8 +18,8 @@ while pressed. Everything is written in percentages of the box, so it scales wit
 
 The painter mixed its gradients on the sRGB-encoded values, straight, each of its four
 stops at a fraction of the candy's height. The look writes the same four stops `in srgb`
-(GUI.Forms resolves such a gradient into linear-light stops that stay within a level of
-the sRGB ramp, when the theme compiles), so the colours are the painter's by construction.
+(the layer keeps them and its space, and GUI.Forms' material kernel mixes them in sRGB,
+exactly), so the colours are the painter's by construction.
 Every stop of one gradient has one alpha, or one colour, so straight and premultiplied
 mixing agree.
 """
