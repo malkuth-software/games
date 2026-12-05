@@ -197,6 +197,8 @@ void Collection::tick() {
         // New lettering: every control that may paint it, however deep (the boxes sit in
         // the shelf's rows), or the ones not hovered keep the stand-in face.
         repaint_tree(*shelf_);
+        // The shelf's scene draws its layers again with the lettering.
+        (*shelf_).lettering_changed();
         (*capsule_).set_maximum_width(capsule_width_limit_);
         (*capsule_).invalidate(gf::Dirty::paint);
         invalidate(gf::Dirty::layout);

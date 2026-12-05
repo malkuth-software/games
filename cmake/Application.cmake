@@ -35,7 +35,7 @@ target_link_libraries(vendor_game_ui ${module_link_scope} ${GAMES_MODULE_LIBRARI
     game_audio_adapters game_text_frames game_felt game_table_art game_wood GUIForms::Application)
 target_compile_definitions(vendor_game_ui INTERFACE _USE_MATH_DEFINES)
 add_library(game_ui ${GAMES_MODULE_SOURCES} "${GAMES_CATALOG_DIR}/game_registry.cpp" shared/cards/table.cpp shared/cards/dealer.cpp src/presentation.cpp shared/puzzles/puzzle_view.cpp shared/puzzles/gem_art.cpp src/collection.cpp
-    games/sudoku/src/sudoku_view.cpp src/suite.cpp src/text_sprites.cpp src/shelf.cpp src/capsule.cpp src/capsule_title_face.cpp shared/puzzles/kitten.cpp
+    games/sudoku/src/sudoku_view.cpp src/suite.cpp src/text_sprites.cpp src/shelf.cpp src/shelf_scene.cpp src/capsule.cpp src/capsule_title_face.cpp shared/puzzles/kitten.cpp
     src/help_book.cpp src/help_content.cpp src/card_remarks.cpp src/settings_sheet.cpp
     src/suite_model.cpp src/paper_sheet.cpp)
 target_include_directories(game_ui PUBLIC src PRIVATE shared/felt)
@@ -197,6 +197,11 @@ endforeach()
 add_executable(raster_bench tools/raster_bench.cpp)
 target_link_libraries(raster_bench PRIVATE game_ui)
 
+# The shelf's scene: laying its layers into a frame and the buffers' ages (src/shelf_scene.cpp).
+add_executable(shelf_scene_tests tests/shelf_scene_tests.cpp src/shelf_scene.cpp)
+target_include_directories(shelf_scene_tests PRIVATE src)
+add_test(NAME shelf_scene COMMAND shelf_scene_tests)
+set_tests_properties(shelf_scene PROPERTIES TIMEOUT 60)
 add_executable(shelf_help_tests tests/shelf_help_tests.cpp)
 target_link_libraries(shelf_help_tests PRIVATE game_ui)
 add_test(NAME shelf_help COMMAND shelf_help_tests)
