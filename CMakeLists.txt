@@ -44,7 +44,7 @@ set_property(DIRECTORY ${quickjs_SOURCE_DIR} PROPERTY EXCLUDE_FROM_ALL TRUE)
 # quickjs.c uses INT_MAX; on _WIN32 it reaches <limits.h> only through <windows.h>, which the
 # STXlib API headers do not include. The Windows route uses clang in GNU-style driver mode
 # (no clang-cl), so the force-include is the GNU form. Scoped to qjs only.
-target_compile_options(qjs PRIVATE $<$<PLATFORM_ID:Windows>:-include;limits.h>)
+target_compile_options(qjs PRIVATE "$<$<PLATFORM_ID:Windows>:-include;limits.h>")
 # GUI.Forms comes from one of two places:
 # - an installed GUI.Forms found by find_package (CMAKE_PREFIX_PATH or GUIForms_DIR): the
 #   lockstep prefix every product on a development machine shares, built with
