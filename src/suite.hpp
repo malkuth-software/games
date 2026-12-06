@@ -1,6 +1,6 @@
 #pragma once
 #include "gui_forms/basic_controls.hpp"
-#include "gui_forms/theme/part_painting/part_painting.hpp"
+#include "gui_forms/engine/part_painting/part_painting.hpp"
 #include <stxlib/optional.hpp>
 #include "game_entries.hpp"
 #include <array>
