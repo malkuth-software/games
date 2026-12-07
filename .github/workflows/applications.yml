@@ -182,19 +182,38 @@ jobs:
         run: |
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
-      # GUI.Forms' LLVM 23 contract: Homebrew llvm@23 compiles; the libc++, libc++abi
-      # and libunwind the app ships are GUI.Forms' build of LLVM 23.1.7 for macOS
-      # 14 (Homebrew's own require macOS 26). gui_forms/cmake/llvm.cmake supplies
+      # GUI.Forms' LLVM 23 contract: our pinned llvm-23.1.7-gf1 package compiles; the
+      # libc++, libc++abi and libunwind the app ships are GUI.Forms' build of LLVM
+      # 23.1.7 for macOS 14. gui_forms/cmake/llvm.cmake supplies
       # the flags, the arm64 architecture and the 14.0 minimum.
+      # Our own LLVM package (harness/pinned_toolchain.py: llvm-23.1.7-gf1-macos-arm64 from
+      # malkuth-software/toolchain-cache, pinned by SHA-256 in harness/toolchain.lock),
+      # from actions/cache keyed on its SHA-256: fetched only on a miss.
+      - name: Key the pinned toolchain cache
+        id: pinned-toolchain-key
+        if: runner.os == 'macOS'
+        run: python3 "template_harness/harness/pinned_toolchain.py" cache-key --host macos-arm64 --cache "$RUNNER_TEMP/pinned-toolchain" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: pinned-toolchain
+        if: steps.pinned-toolchain-key.outputs.key != ''
+        with:
+          path: ${{ steps.pinned-toolchain-key.outputs.path }}
+          key: ${{ steps.pinned-toolchain-key.outputs.key }}
       - name: Install macOS LLVM 23 compiler
         if: runner.os == 'macOS'
         run: |
-          brew install ninja llvm@23 ccache
-          echo "$(brew --prefix llvm@23)/bin" >> "$GITHUB_PATH"
+          brew install ninja ccache zstd
+          prefix=$(python3 "template_harness/harness/pinned_toolchain.py" path --host macos-arm64 --cache "$RUNNER_TEMP/pinned-toolchain")
+          echo "$prefix/bin" >> "$GITHUB_PATH"
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
           echo "OBJCXX=clang++" >> "$GITHUB_ENV"
           echo "GUI_FORMS_LLVM_RUNTIME=$PWD/.build/toolchain/llvm-23.1.7-macos14" >> "$GITHUB_ENV"
+      - uses: actions/cache/save@v4
+        if: steps.pinned-toolchain-key.outputs.key != '' && steps.pinned-toolchain.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        with:
+          path: ${{ steps.pinned-toolchain-key.outputs.path }}
+          key: ${{ steps.pinned-toolchain-key.outputs.key }}
       # Ubuntu's Clang 18 rejects current GUI.Forms; use the LLVM 23 series, as
       # GUI.Forms' own CI does, which also lets its compiler cache match.
       # The packages profile of projects/games.toml: the application's (compiler, X11,
