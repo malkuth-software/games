@@ -281,8 +281,13 @@ jobs:
           path: |
             .build/fetch/*-src
             .build/fetch/*-subbuild
-          key: fetch-v1-${{ matrix.platform }}-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'tests/portable_*/CMakeLists.txt', 'gui_forms/cmake/Audio.cmake') }}
-          restore-keys: fetch-v1-${{ matrix.platform }}-
+            # GUI.Forms' own pins (gui_forms_stx at stx.lock's commit, ...) move with
+            # gui_forms.lock; a restored older checkout lacks the new commit, and
+            # FETCHCONTENT_UPDATES_DISCONNECTED refuses to fetch it.
+            !.build/fetch/gui_forms_*-src
+            !.build/fetch/gui_forms_*-subbuild
+          key: fetch-v2-${{ matrix.platform }}-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'tests/portable_*/CMakeLists.txt', 'gui_forms/cmake/Audio.cmake') }}
+          restore-keys: fetch-v2-${{ matrix.platform }}-
       - name: Configure complete application
         run: |
           mkdir -p build/runtime
