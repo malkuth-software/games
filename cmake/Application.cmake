@@ -164,6 +164,13 @@ add_executable(view_input_tests tests/view_input_tests.cpp)
 target_link_libraries(view_input_tests PRIVATE game_ui)
 add_test(NAME view_input COMMAND view_input_tests)
 set_tests_properties(view_input PROPERTIES ENVIRONMENT "GAMES_ASSET_DIR=${GAMES_RUNTIME_ASSET_DIR}")
+# A pacer-driven view (src/paced_frames.hpp) entering play from a title with no input keeps
+# publishing, with frames reported shown and with a presenter that never reports.
+add_executable(paced_frames_tests tests/paced_frames_tests.cpp)
+target_include_directories(paced_frames_tests PRIVATE src)
+target_link_libraries(paced_frames_tests PRIVATE GUIForms::Application)
+add_test(NAME paced_frames COMMAND paced_frames_tests)
+set_tests_properties(paced_frames PROPERTIES TIMEOUT 60)
 set(collection_fixture_available TRUE)
 foreach(required solitaire spider freecell hearts sudoku gems cube untangle atomprobe fourpegs switchbox solve eggy koikoi parrots liarsdice penthesheep zenconstruction)
     if(NOT required IN_LIST GAMES_MODULE_IDS)
