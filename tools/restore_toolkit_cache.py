@@ -20,13 +20,10 @@ from pathlib import Path
 
 from package_common import TOOLKIT_REVISION
 
-# SHA-256 of each archive in release build-<TOOLKIT_REVISION>.
-DIGESTS = {
-    "linux-arm64": "65443b9035375c15e2703958afe052401470fe45ff834b1918fb247b2b50e8f0",
-    "linux-x64": "53546e08de59d6d33fc294f2d927aeea56e0d991ab30099601c453931af33094",
-    "macos-arm64": "fa2aad3c1fe492b5ab0550c3f075b2616cf7270bc3699175be4e93b9b527f63c",
-    "windows-x64": "af328c744efec15f2c9ae5e5294dce7f1e8357c37e6a4882dadbf30ef754a4a7",
-}
+# SHA-256 of each archive in release build-<TOOLKIT_REVISION>. Empty until
+# GUI.Forms publishes build-9eac1f3 (its main push run): a platform
+# without a recorded digest compiles from source.
+DIGESTS: dict[str, str] = {}
 RUNTIME = Path(".build/toolchain/llvm-22.1.8-macos14")
 
 
