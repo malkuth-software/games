@@ -22,16 +22,16 @@ bool render_dirty_;     // the picture is out of date
 ```
 
 - Every input, command, resize, scale change and return from the shelf calls
-  `request_frame()`. It marks the picture dirty and starts the timer if stopped.
-- Each tick advances the stage by the elapsed time. `advance()` returns whether
-  anything is still moving.
+  `request_frame()`. It marks the picture dirty and starts the clock if stopped.
+- Each tick advances the stage by the elapsed display time. `advance()` returns
+  whether anything is still moving.
 - A frame is drawn and published only if the picture is dirty or something
   moved.
-- When nothing is moving and nothing is dirty, the timer **stops**. It is slowed
-  to 50 ms instead while a sound is still loading or fading
+- When nothing is moving and nothing is dirty, the clock **stops**. It waits
+  50 ms between ticks instead while a sound is still loading or fading
   (`audio_needs_tick()`), and stops after.
 
-So an untouched game has no timer, draws nothing and publishes nothing. The
+So an untouched game has no wake, draws nothing and publishes nothing. The
 hosted contract test checks exactly this: after the opening settles, the window
 has no wake scheduled, and a simulated second later the published frame count
 has not changed.
@@ -45,15 +45,15 @@ For this to work, animation must actually end:
 - `advance()` must return false once everything has landed. Test it
   (`test_settles` in the template).
 - Timed events (a computer opponent thinking, a banner that leaves after two
-  seconds) keep the timer running only until they fire.
+  seconds) keep the clock running only until they fire.
 
 **Reacting to a pause.** A character who remarks on a long silence does not need
-a running timer to notice it. The view records when the player last did
-something, and once the picture has settled it sets the timer's interval to the
+a running clock to notice it. The view records when the player last did
+something, and once the picture has settled it sets the clock's interval to the
 time remaining and sleeps: one wake, twenty-five seconds later, no frames in
 between. The template does this for its waiting remark (`seconds_until_remark`,
 `update_remark` and `note_player`); in a real window, twenty-eight untouched
-seconds cost one timer callback and one frame. After its remark the game
+seconds cost one tick and one frame. After its remark the game
 schedules nothing. The contract test allows this: a settled game may hold one
 wake that is a second or more away. Keep such reactions to one or two remarks and
 then quiet. Do not put a countdown inside `advance()`; anything that makes it
@@ -67,18 +67,47 @@ stop it under reduced motion, and set `"settles_when_untouched": false` in
 `GAME.json` and in the contract test, with the reason in `HANDOFF.md`. Expect the
 maintainer to ask whether it is worth its cost.
 
+## Frames come from the pacer
+
+A view that draws into a `LiveSurface` does not run a frame timer. Its clock,
+`games::PacedFrames` (`src/paced_frames.hpp`), is stepped by the surface's
+`gf::LiveSurfacePacer`: once the window has shown the view's last frame, by
+whatever route it reached the screen, the pacer posts the view's next tick to
+the window's thread (`LiveSurfacePacer::connect_ready`). So:
+
+- a moving scene draws one frame per frame the window shows, never more, at
+  the display's rate;
+- the tick moves the scene by `display_time()`, the time the frame will be
+  shown at, so motion keeps its speed when the window shows fewer frames;
+- a view whose surface is not being shown (hidden, an occluded or minimised
+  window) is not woken at all;
+- a tick that publishes nothing (the view waits on a deal, a phase of an
+  animation, a pause before leaving, or animates on purpose slower than the
+  display) asks for its own next tick after `interval()`. That is the view's
+  own work completing, not a frame clock: the next tick that draws is paced
+  again;
+- `stop()` rests the clock; `start()` arms it (input, a command, a resize).
+  Call `set_surface(surface_)` at the start of each tick, so the pacer follows
+  the surface the view made or replaced.
+
+Views that paint through `on_paint` (the card table, the collection) keep a
+`gf::Timer`: the window paints them, and nothing is presented that a pacer
+could follow.
+
 ## Hidden means stopped
 
 When the shelf or another game is in front, `set_cabinet(false, ...)` arrives.
 From then until `set_cabinet(true, ...)`:
 
-- no timer callbacks;
+- no ticks (timer callbacks);
 - no frames;
 - no sound (the audio adapter releases its buffers);
 - no simulation. The position is saved, and returning resumes it exactly.
 
-The contract test counts timer callbacks while the game is hidden and requires
-zero.
+The contract test counts callbacks while the game is hidden and requires zero.
+It acts as the host: it takes each frame for presentation and reports it shown,
+so the pacer steps a visible game as a window would
+(`kit::contract_pump`).
 
 ## Start fast
 

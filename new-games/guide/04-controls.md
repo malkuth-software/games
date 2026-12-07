@@ -25,7 +25,7 @@ The source of truth is the pinned toolkit (`.github/workflows/applications.yml`)
 | `ListBox` | `collection_controls.hpp` | A list: `selection_changed`, `item_activated(std::size_t)`. |
 | `ChoiceGroup`, `CommandBar`, `ExpandableSections` | `collection_controls.hpp` | Groups that report the item: a radio row or chips, a toolbar of commands, disclosure sections. |
 | `MenuStrip`, `ContextMenu` | `menu_controls.hpp` | Menus driven by `Command`s. |
-| `Timer` | `timer.hpp` | `start`, `stop`, `set_interval`, a `tick()` event. The only clock a control uses. |
+| `Timer` | `timer.hpp` | `start`, `stop`, `set_interval`, a `tick()` event. The clock of a control that paints (the card table, the collection). A view that draws into a `LiveSurface` steps on `games::PacedFrames` instead, paced by the surface's pacer. |
 | `LiveSurface` | `live_surface.hpp` | A game's own pixels (see [primitives](03-primitives.md)). |
 | `Command`, `Value<T>` | `commands.hpp`, `value.hpp` | Application-owned state that controls bind to. |
 
@@ -42,7 +42,7 @@ revoked when the owner is disposed. No token vectors, no pointer searches, no la
 
 ```cpp
 gf::on((*back_).clicked(), *this, &CommandCapsule::on_back);
-gf::on((*timer_).tick(), *this, &ShelfView::tick);
+gf::on((*timer_).tick(), *this, &ShelfView::tick);   // timer_ is a games::PacedFrames
 
 void CommandCapsule::on_back() {        // unused trailing event arguments may be omitted
     if (back)
