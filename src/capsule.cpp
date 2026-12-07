@@ -205,7 +205,13 @@ void CommandCapsule::arrange(gf::Rect bounds) {
     // The composite lays out its parts (the pill) and its document children; the commands and
     // the title are placed here.
     CommandCapsuleControl::arrange(bounds);
-    layout_slots();
+    // The slots do not depend on how far the pill is open: a frame of its
+    // motion places the slots it has, and measures nothing (retained mode).
+    // A title or command change lays them out where it happens (set_game,
+    // set_maximum_width); the end of the motion lays the shell out, and
+    // with it the slots, so a font that changed meanwhile is taken there.
+    const bool moving = open_ > 0.0 && open_ < 1.0;
+    if (!moving || slots_.empty()) layout_slots();
     if (title_label_)
         set_child_layout(title_label_, {kMargin + kPad + kIcon + kGap + 9, kMargin + kPad, title_width_ - 18, kButton});
     // The pill, not the control bounds, decides what shows: a host may crop the shadow margin.
