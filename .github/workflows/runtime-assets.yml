@@ -103,21 +103,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python template_harness/harness/windows_toolchain.py restore
-      # GUI.Forms' LLVM 22 contract, as in the application workflow.
+      # GUI.Forms' LLVM 23 contract, as in the application workflow.
       - name: Select Windows compiler
         if: runner.os == 'Windows'
         run: |
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
-      - name: Install macOS LLVM 22 compiler
+      - name: Install macOS LLVM 23 compiler
         if: runner.os == 'macOS'
         run: |
-          brew install ninja llvm@22
-          echo "$(brew --prefix llvm@22)/bin" >> "$GITHUB_PATH"
+          brew install ninja llvm@23
+          echo "$(brew --prefix llvm@23)/bin" >> "$GITHUB_PATH"
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
           echo "OBJCXX=clang++" >> "$GITHUB_ENV"
-          echo "GUI_FORMS_LLVM_RUNTIME=$PWD/.build/toolchain/llvm-22.1.8-macos14" >> "$GITHUB_ENV"
+          echo "GUI_FORMS_LLVM_RUNTIME=$PWD/.build/toolchain/llvm-23.1.7-macos14" >> "$GITHUB_ENV"
       - name: Restore GUI.Forms macOS 14 runtime
         if: runner.os == 'macOS'
         env:
@@ -137,16 +137,16 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sh template_harness/harness/install_linux_ci_packages.sh core "$RUNNER_TEMP/apt-archives"
-          # GUI.Forms builds against LLVM's libc++ 22 and libc++abi on Linux (cp33; owner, 2026-11-15):
-          # gui_forms/cmake/llvm22.cmake passes -stdlib=libc++. apt.llvm.org, which the harness
+          # GUI.Forms builds against LLVM's libc++ 23 and libc++abi on Linux (cp33; owner, 2026-11-15):
+          # gui_forms/cmake/llvm.cmake passes -stdlib=libc++. apt.llvm.org, which the harness
           # script has just added, has them; they move into the harness tables at its next bump.
-          sudo apt-get install -y --no-install-recommends lld-22 libc++-22-dev libc++abi-22-dev libunwind-22-dev
+          sudo apt-get install -y --no-install-recommends lld-23 libc++-23-dev libc++abi-23-dev libunwind-23-dev
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
-      # GUI.Forms links the harness's static LLVM 22.1.8 runtime on Linux (one
-      # module, GUI.Forms 2026-11-15; gui_forms/cmake/llvm22.cmake refuses a
+      # GUI.Forms links the harness's static LLVM 23.1.7 runtime on Linux (one
+      # module, GUI.Forms 2026-11-15; gui_forms/cmake/llvm.cmake refuses a
       # build without GUI_FORMS_LLVM_RUNTIME): restore it, or build it with the
-      # packages' clang 22 as GUI.Forms' own CI does.
+      # packages' clang 23 as GUI.Forms' own CI does.
       - name: Select the Linux LLVM runtime
         id: linux-runtime
         if: runner.os == 'Linux'
@@ -188,7 +188,7 @@ jobs:
           cmake -S tests/portable_audio -B build/audio -G Ninja
           -DCMAKE_BUILD_TYPE=Release -DGUI_FORMS_BUILD_TESTS=ON
           -DGAMES_AUDIO_SOURCE_DIR="$PWD/gui_forms"
-          -DCMAKE_TOOLCHAIN_FILE="$PWD/gui_forms/cmake/llvm22.cmake"
+          -DCMAKE_TOOLCHAIN_FILE="$PWD/gui_forms/cmake/llvm.cmake"
           -DFETCHCONTENT_BASE_DIR="$PWD/.build/fetch" -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
           -DGAMES_AUDIO_ASSET_DIR="$PWD/build/runtime"
       - name: Build shared audio and game adapters

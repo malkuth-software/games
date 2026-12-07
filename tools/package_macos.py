@@ -36,7 +36,7 @@ def main():
     parser.add_argument("--toolkit", type=Path, required=True, help="installed GUI.Forms SDK prefix")
     # The packaged source commit; this checkout's HEAD through git when omitted.
     parser.add_argument("--source-revision", help="source commit recorded in package-manifest.json")
-    # GUI.Forms' LLVM 22 runtime built for macOS 14 (GUI_FORMS_LLVM_RUNTIME), whose
+    # GUI.Forms' LLVM 23 runtime built for macOS 14 (GUI_FORMS_LLVM_RUNTIME), whose
     # libc++, libc++abi and libunwind ship inside the app.
     parser.add_argument("--runtime", type=Path, required=True)
     parser.add_argument("--output", type=Path, default=Path("dist"))
@@ -60,7 +60,7 @@ def main():
     copy_resources(build, args.toolkit, resources)
     runtime = args.runtime.resolve()
     built = json.loads((runtime / "runtime-manifest.json").read_text(encoding="utf-8"))
-    if built.get("llvm_version") != "22.1.8" or built.get("deployment_target") != "14.0":
+    if built.get("llvm_version") != "23.1.7" or built.get("deployment_target") != "14.0":
         raise RuntimeError("Review the runtime and its license notices before packaging another LLVM runtime")
     shutil.copytree(runtime / "share/licenses/llvm-runtimes", resources / "licenses/LLVM")
     plist_path = app / "Contents/Info.plist"

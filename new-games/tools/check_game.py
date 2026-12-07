@@ -349,7 +349,7 @@ def check_gate(directory: Path, manifest: dict, report: Report) -> None:
                 "and the 16 MB limit on what ships")
 
 
-LLVM_TOOL_DIRS = ("/opt/homebrew/opt/llvm@22/bin", "/usr/lib/llvm-22/bin", "/usr/local/opt/llvm@22/bin")
+LLVM_TOOL_DIRS = ("/opt/homebrew/opt/llvm@23/bin", "/usr/lib/llvm-23/bin", "/usr/local/opt/llvm@23/bin")
 
 
 def llvm_tool(name: str) -> str | None:
@@ -368,7 +368,7 @@ def check_reach(directory: Path, manifest: dict, report: Report) -> None:
     build = REPO / ".build" / "new-games" / (manifest["id"] + "-collection")
     tools = [llvm_tool("llvm-nm"), llvm_tool("llvm-cxxfilt"), llvm_tool("llvm-objdump")]
     if None in tools or not build.is_dir():
-        report.warn("not checked here (needs LLVM 22's llvm-nm, llvm-cxxfilt and llvm-objdump, and the "
+        report.warn("not checked here (needs LLVM 23's llvm-nm, llvm-cxxfilt and llvm-objdump, and the "
                     "collection build); CI checks it on every platform")
         return
     sys.path.insert(0, str(REPO / "tools"))

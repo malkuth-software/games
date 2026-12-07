@@ -51,13 +51,13 @@ Two branches, by the owner's ruling (option C, provisional):
 
 8. **cp33 (claude/batch-cp33).**
    - XML forms: forms/playsuite.form is the `urn:gui-forms:form:1` XML form (tools/convert_form_to_xml.py).
-   - Linux: main calls `std::setlocale(LC_CTYPE, "")`; CMakeLists.txt checks for libc++ 22 on Linux
+   - Linux: main calls `std::setlocale(LC_CTYPE, "")`; CMakeLists.txt checks for libc++ 23 on Linux
      (`GAMES_LINUX_LIBCXX_22`, `_LIBCPP_VERSION`) when the application builds.
    - One module (owner rule: a shipped program has no native library dependency and is one module):
-     libc++, libc++abi and libunwind link statically through gui_forms/cmake/llvm22.cmake (GUI.Forms
+     libc++, libc++abi and libunwind link statically through gui_forms/cmake/llvm.cmake (GUI.Forms
      claude/cp33-libcxx-static 39d2ea6b0); CMakeLists.txt refuses a Linux tree whose
-     `CMAKE_CXX_STANDARD_LIBRARIES` lacks the static archives; the workflows install libc++-22-dev,
-     libc++abi-22-dev and libunwind-22-dev. GUI.Forms links into the executable once GUI.Forms'
+     `CMAKE_CXX_STANDARD_LIBRARIES` lacks the static archives; the workflows install libc++-23-dev,
+     libc++abi-23-dev and libunwind-23-dev. GUI.Forms links into the executable once GUI.Forms'
      claude/one-module lands (its libraries are still SHARED at cp33). tools/package_linux.py bundles no
      shared library: it strips the program and refuses it if readelf -d or ldd names libc++, libc++abi,
      libunwind or a libgui_forms library, or ldd resolves anything outside the system's library folders
@@ -223,7 +223,7 @@ AudioLoopTransport, so `--features all`:
 python3 -B tools/build_sdk.py --target macos-arm64 --prefix <sdk> --features all
 # in this branch's checkout, with template_harness at harness.lock's commit in template_harness/
 cmake -S . -B .build/conformance -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_TOOLCHAIN_FILE=$PWD/template_harness/harness/cmake/llvm22.cmake \
+  -DCMAKE_TOOLCHAIN_FILE=$PWD/template_harness/harness/cmake/llvm.cmake \
   -DCMAKE_PREFIX_PATH=<sdk> -DGAMES_RUNTIME_ASSET_DIR=<prepared runtime assets>
 cmake --build .build/conformance --parallel 2
 ctest --test-dir .build/conformance -LE design --output-on-failure

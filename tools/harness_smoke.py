@@ -4,12 +4,12 @@
     python3 tools/harness_smoke.py [--platform P] [--jobs N] [--define NAME=VALUE ...]
 
 Run from the workspace root, which is PlaySuite's checkout (projects/games.toml
-in template_harness: source_dir "."), with LLVM 22.1.8, CMake and Ninja on
+in template_harness: source_dir "."), with LLVM 23.1.7, CMake and Ninja on
 PATH, as the bootstrap leaves them:
 
 1. configures the portable core (GAMES_BUILD_APPLICATION=OFF: every game core
    and engine, no GUI.Forms) with the pinned harness's
-   template_harness/harness/cmake/llvm22.cmake into
+   template_harness/harness/cmake/llvm.cmake into
    .build/native-<platform>/games-core, through ccache when it is on PATH,
    with each --define as a cache entry (for example
    FETCHCONTENT_SOURCE_DIR_QUICKJS=<a local quickjs at the pinned tag>);
@@ -17,8 +17,8 @@ PATH, as the bootstrap leaves them:
    system;
 3. runs that one test (ctest -R ^storage$).
 
-On macOS the toolchain file needs the LLVM 22.1.8 runtime for macOS 14 in
-GAMES_LLVM_RUNTIME; when it is unset, .build/toolchain/llvm-22.1.8-macos14 is
+On macOS the toolchain file needs the LLVM 23.1.7 runtime for macOS 14 in
+GAMES_LLVM_RUNTIME; when it is unset, .build/toolchain/llvm-23.1.7-macos14 is
 used if present (the harness's restore_local.py prints how to build it).
 
 The exit status is the first failing step's, or 0. Nothing outside the build
@@ -34,11 +34,11 @@ import subprocess
 import sys
 
 ROOT: Path = Path(__file__).resolve().parent.parent
-TOOLCHAIN_FILE: Path = ROOT / 'template_harness' / 'harness' / 'cmake' / 'llvm22.cmake'
+TOOLCHAIN_FILE: Path = ROOT / 'template_harness' / 'harness' / 'cmake' / 'llvm.cmake'
 # projects/games.toml: env_prefix GAMES, build_name games.
 ENV_PREFIX: str = 'GAMES'
 RUNTIME_VARIABLE: str = ENV_PREFIX + '_LLVM_RUNTIME'
-MACOS_RUNTIME: Path = ROOT / '.build' / 'toolchain' / 'llvm-22.1.8-macos14'
+MACOS_RUNTIME: Path = ROOT / '.build' / 'toolchain' / 'llvm-23.1.7-macos14'
 PLATFORMS: tuple[str, ...] = ('windows-x64', 'windows-arm64', 'linux-x64', 'linux-arm64', 'macos-arm64')
 SMOKE_TARGET: str = 'storage_tests'
 SMOKE_TEST: str = '^storage$'
@@ -66,7 +66,7 @@ def smoke_environment(platform: str) -> dict[str, str] | None:
     environment['HARNESS_ENV_PREFIX'] = ENV_PREFIX
     if platform == 'macos-arm64' and RUNTIME_VARIABLE not in environment:
         if not MACOS_RUNTIME.is_dir():
-            print('Set ' + RUNTIME_VARIABLE + ' to the LLVM 22.1.8 runtime for macOS 14, or build it at '
+            print('Set ' + RUNTIME_VARIABLE + ' to the LLVM 23.1.7 runtime for macOS 14, or build it at '
                   + str(MACOS_RUNTIME) + ' (template_harness/harness/restore_local.py toolchain says how)',
                   flush=True)
             return None
