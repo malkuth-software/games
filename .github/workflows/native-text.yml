@@ -80,6 +80,22 @@ jobs:
           echo "CXX=clang++" >> "$GITHUB_ENV"
           echo "OBJCXX=clang++" >> "$GITHUB_ENV"
           echo "GUI_FORMS_LLVM_RUNTIME=$PWD/.build/toolchain/llvm-23.1.7-macos14" >> "$GITHUB_ENV"
+      # The pinned LLVM (harness/linux_llvm.py), trimmed to what builds read, from
+      # actions/cache keyed on the archive's sha256 and the trim recipe: a job
+      # downloads the 1.2 GB archive only on a miss, and install reuses a hit
+      # only when its tree digest checks.
+      - name: Key the pinned LLVM cache
+        id: linux-llvm-key
+        if: runner.os == 'Linux'
+        run: |
+          echo "HARNESS_TOOLCHAIN_CACHE=$RUNNER_TEMP/linux-llvm" >> "$GITHUB_ENV"
+          python3 template_harness/harness/linux_llvm.py cache-key --cache "$RUNNER_TEMP/linux-llvm" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: linux-llvm
+        if: runner.os == 'Linux'
+        with:
+          path: ${{ steps.linux-llvm-key.outputs.path }}
+          key: ${{ steps.linux-llvm-key.outputs.key }}
       # The same GUI.Forms compiler cache (and on macOS its runtime) as the
       # application build, under the same layout, plus this check's own objects.
       - name: Install Linux tools
@@ -92,6 +108,11 @@ jobs:
           # LLVM's release archive of the pinned release (harness/linux_llvm.py), which has them and lld.
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
+      - uses: actions/cache/save@v4
+        if: (runner.os == 'Linux') && steps.linux-llvm-key.outputs.key != '' && steps.linux-llvm.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        with:
+          path: ${{ steps.linux-llvm-key.outputs.path }}
+          key: ${{ steps.linux-llvm-key.outputs.key }}
       # GUI.Forms links the harness's static LLVM 23.1.7 runtime on Linux (one
       # module, GUI.Forms 2026-11-15; gui_forms/cmake/llvm.cmake refuses a
       # build without GUI_FORMS_LLVM_RUNTIME): restore it, or build it with the
