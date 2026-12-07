@@ -37,6 +37,12 @@ class Collection final : public gf::Control, public HelpHost {
     [[nodiscard]] bool sizes_children_from_content() const noexcept override {
         return false;
     }
+    // Its size is the window's, never its children's: a child's layout mark (the capsule's
+    // arrange in each frame of its motion) stops here as an arrange, and measures nothing
+    // above the child.
+    [[nodiscard]] bool size_depends_on_content() const noexcept override {
+        return false;
+    }
     void on_paint(gf::Painter& painter, gf::Rect damage) override;
     void on_pointer_preview(gf::PointerEvent& event) override;
     void on_key_preview(gf::KeyEvent& event) override;
