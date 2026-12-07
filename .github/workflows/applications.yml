@@ -155,6 +155,11 @@ jobs:
       # and libunwind the app ships are GUI.Forms' build of LLVM 22.1.8 for macOS
       # 14 (Homebrew's own require macOS 26). gui_forms/cmake/llvm22.cmake supplies
       # the flags, the arm64 architecture and the 14.0 minimum.
+      # Windows compiles on STXlib's own runtime, not the runner's Visual C++
+      # STL and Windows SDK (.github/actions/windows-own-runtime).
+      - name: Build the own Windows runtime
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/windows-own-runtime
       - name: Install macOS LLVM 22 compiler
         if: runner.os == 'macOS'
         run: |
@@ -285,7 +290,7 @@ jobs:
           cmake -S . -B "$GAMES_BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache \
-            -DCMAKE_TOOLCHAIN_FILE="$PWD/gui_forms/cmake/llvm22.cmake" \
+            ${WINDOWS_TOOLCHAIN_OPTIONS:--DCMAKE_TOOLCHAIN_FILE=$PWD/gui_forms/cmake/llvm22.cmake} \
             -DFETCHCONTENT_BASE_DIR="$PWD/.build/fetch" -DFETCHCONTENT_UPDATES_DISCONNECTED=ON \
             -DGAMES_TOOLKIT_SOURCE_DIR="$PWD/gui_forms" \
             -DGAMES_RUNTIME_ASSET_DIR="$PWD/build/runtime" \
@@ -297,6 +302,11 @@ jobs:
         run: cmake --build "$GAMES_BUILD_DIR" --parallel 4
       # What each game's shipped code can call, on every platform, so code behind
       # a platform #ifdef is read too.
+      # The build read only the own runtime: its #include search list, every
+      # link command and link map, and every program's and DLL's imports.
+      - name: Prove the Windows build read only the own runtime
+        if: runner.os == 'Windows'
+        run: python gui_forms/tools/own_runtime.py evidence --build "$GAMES_BUILD_DIR" --dlls "$GAMES_BUILD_DIR"
       - name: Check games' shipped code
         run: python3 tools/check_contribution.py symbols --build "$GAMES_BUILD_DIR" || python tools/check_contribution.py symbols --build "$GAMES_BUILD_DIR"
       - name: Report compiler cache statistics

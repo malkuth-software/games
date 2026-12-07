@@ -105,6 +105,11 @@ jobs:
         run: |
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
+      # Windows compiles on STXlib's own runtime, not the runner's Visual C++
+      # STL and Windows SDK (.github/actions/windows-own-runtime).
+      - name: Build the own Windows runtime
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/windows-own-runtime
       - name: Install macOS LLVM 22 compiler
         if: runner.os == 'macOS'
         run: |
@@ -184,8 +189,13 @@ jobs:
           cmake -S tests/portable_audio -B build/audio -G Ninja
           -DCMAKE_BUILD_TYPE=Release -DGUI_FORMS_BUILD_TESTS=ON
           -DGAMES_AUDIO_SOURCE_DIR="$PWD/gui_forms"
-          -DCMAKE_TOOLCHAIN_FILE="$PWD/gui_forms/cmake/llvm22.cmake"
+          ${WINDOWS_TOOLCHAIN_OPTIONS:--DCMAKE_TOOLCHAIN_FILE=$PWD/gui_forms/cmake/llvm22.cmake}
           -DFETCHCONTENT_BASE_DIR="$PWD/.build/fetch" -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
           -DGAMES_AUDIO_ASSET_DIR="$PWD/build/runtime"
       - name: Build shared audio and game adapters
         run: cmake --build build/audio --parallel 4
+      # The build read only the own runtime: its #include search list, every
+      # link command and link map, and every program's and DLL's imports.
+      - name: Prove the Windows build read only the own runtime
+        if: runner.os == 'Windows'
+        run: python gui_forms/tools/own_runtime.py evidence --build build/audio --dlls build/audio

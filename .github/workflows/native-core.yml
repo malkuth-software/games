@@ -48,12 +48,20 @@ jobs:
       - name: Restore the pinned Windows tools
         if: runner.os == 'Windows'
         uses: ./template_harness/.github/actions/windows-tools
+      # GUI.Forms' own-runtime tools for the Windows build.
+      - uses: ./.github/actions/gui-forms-checkout
+        if: runner.os == 'Windows'
       # Name the compiler: CMake would otherwise find the runner's C:\mingw64 gcc first.
       - name: Select Windows compiler
         if: runner.os == 'Windows'
         run: |
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
+      # Windows compiles on STXlib's own runtime, not the runner's Visual C++
+      # STL and Windows SDK (.github/actions/windows-own-runtime).
+      - name: Build the own Windows runtime
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/windows-own-runtime
       - name: Install macOS tools
         if: runner.os == 'macOS'
         run: brew install ninja
@@ -61,6 +69,11 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ninja-build
       - name: Configure the complete portable game core
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMES_BUILD_APPLICATION=OFF
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMES_BUILD_APPLICATION=OFF ${WINDOWS_TOOLCHAIN_OPTIONS:-}
       - name: Build
         run: cmake --build build --parallel 4
+      # The build read only the own runtime: its #include search list, every
+      # link command and link map, and every program's and DLL's imports.
+      - name: Prove the Windows build read only the own runtime
+        if: runner.os == 'Windows'
+        run: python gui_forms/tools/own_runtime.py evidence --build build --dlls build

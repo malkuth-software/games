@@ -1,0 +1,46 @@
+name: GUI.Forms' own Windows runtime
+description: >-
+  Windows compiles for x86_64-pc-windows-msvc on STXlib's own runtime, as
+  GUI.Forms does (owner ruling, 2026-11-24: no MinGW runtime, Visual C++
+  tools or Windows SDK). The pinned LLVM archive gives only the compiler;
+  without this, its clang targets windows-msvc and finds the runner's Visual
+  Studio STL and Windows SDK. Restores, or builds on a cache miss, static
+  libc++ 22.1.8 and STXlib's C and Windows runtime with GUI.Forms'
+  tools/own_runtime.py (from the STXlib commit GUI.Forms' stx pin names), then
+  sets WINDOWS_TOOLCHAIN_OPTIONS to GUI.Forms' own-runtime toolchain
+  (tools/toolkit_configure.py toolchain, with a link map beside every image
+  for the evidence check) for every later configure. Use it after the
+  harness's windows-tools action and the gui-forms-checkout action.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        if [ ! -f gui_forms/tools/own_runtime.py ]; then
+          echo "::error::the GUI.Forms pin (gui_forms.lock) has no tools/own_runtime.py: Windows cannot build on the own runtime; move the pin to a GUI.Forms main commit with the bash route (gui_forms#524 or later)" >&2
+          exit 1
+        fi
+    - id: compiler
+      shell: bash
+      run: python template_harness/harness/compiler_identity.py
+    # The same key GUI.Forms' CI and Pocket Reference use: per pin and recipe.
+    - uses: actions/cache/restore@v4
+      id: restore
+      with:
+        path: .ci/own-runtime
+        key: gui-own-runtime-v1-${{ steps.compiler.outputs.identity }}-${{ hashFiles('gui_forms/stx.lock', 'gui_forms/tools/own_runtime.py', 'gui_forms/cmake/llvm22-windows-msvc.cmake', 'gui_forms/cmake/llvm22-windows-msvc-own.cmake') }}
+    - id: build
+      shell: bash
+      run: python gui_forms/tools/own_runtime.py build --out .ci/own-runtime --jobs 4 --github-env
+    - uses: actions/cache/save@v4
+      if: steps.restore.outputs.cache-hit != 'true'
+      with:
+        path: .ci/own-runtime
+        key: ${{ steps.restore.outputs.cache-primary-key }}
+    - shell: bash
+      run: |
+        set -eu
+        options="$(python gui_forms/tools/toolkit_configure.py toolchain)"
+        test -n "$options"
+        echo "WINDOWS_TOOLCHAIN_OPTIONS=$options" >> "$GITHUB_ENV"
+        echo "WINDOWS_TOOLCHAIN_OPTIONS=$options"

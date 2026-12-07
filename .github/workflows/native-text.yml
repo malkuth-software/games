@@ -67,6 +67,11 @@ jobs:
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
       # GUI.Forms' LLVM 22 contract, as in the application workflow.
+      # Windows compiles on STXlib's own runtime, not the runner's Visual C++
+      # STL and Windows SDK (.github/actions/windows-own-runtime).
+      - name: Build the own Windows runtime
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/windows-own-runtime
       - name: Install macOS LLVM 22 compiler
         if: runner.os == 'macOS'
         run: |
@@ -161,12 +166,17 @@ jobs:
         run: >-
           cmake -S tests/portable_text -B .build/native/text -G Ninja
           -DCMAKE_BUILD_TYPE=Release -DGAMES_TEST_VENDOR_FRAMES=ON -DGAMES_TEXT_SOURCE_DIR="$PWD/gui_forms"
-          -DCMAKE_TOOLCHAIN_FILE="$PWD/gui_forms/cmake/llvm22.cmake"
+          ${WINDOWS_TOOLCHAIN_OPTIONS:--DCMAKE_TOOLCHAIN_FILE=$PWD/gui_forms/cmake/llvm22.cmake}
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
           -DFETCHCONTENT_BASE_DIR="$PWD/.build/fetch" -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
       - name: Build native masks and Games adapters
         id: compile
         run: cmake --build .build/native/text --target text_request_tests text_native_consumer_tests game_text_frame_tests vendor_game_frame_tests --parallel 4
+      # The build read only the own runtime: its #include search list, every
+      # link command and link map, and every program's and DLL's imports.
+      - name: Prove the Windows build read only the own runtime
+        if: runner.os == 'Windows'
+        run: python gui_forms/tools/own_runtime.py evidence --build .build/native/text --dlls .build/native/text
       - name: Report compiler cache statistics
         if: always()
         run: ccache --show-stats --verbose
