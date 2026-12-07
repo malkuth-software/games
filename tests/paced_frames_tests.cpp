@@ -2,8 +2,8 @@
 // with no input, keeps publishing frames: however its first frame is made (with the
 // surface, or after the title), whatever it waits on along the way (text or other work
 // that completes on another thread and wakes the clock, with the step's lease dropped
-// unpublished meanwhile), and whether the window reports each frame shown or never
-// reports at all (a stalled presenter: the pacer's deadline must keep the view going).
+// unpublished meanwhile). A window that never reports its frames (hidden) leaves the
+// view resting, and the next report resumes it.
 //
 // The class it hunts: a state change that starts motion, or work that completes, leaves
 // the clock unarmed or waiting on a report that never comes, so the view stops with no
@@ -199,7 +199,7 @@ private:
 enum class Presenter {
     // Takes each surface's newest frame and reports it shown, as a host's present does.
     reports,
-    // Never takes or reports a frame: a presenter that has stalled.
+    // Never takes or reports a frame: a window that is not showing the surface.
     silent,
 };
 
@@ -219,24 +219,62 @@ void pump(gf::Window& window, Presenter presenter) {
     }
 }
 
-void enters_play_and_keeps_publishing(const char* name, ProbeOptions options, Presenter presenter) {
-    const std::shared_ptr<PlayProbe> view =
-        gf::make_control<PlayProbe>(games::stable_id(std::string("paced-frames.") + name), options);
-    gf::Window window(view, {320, 200});
-    window.set_active(true);
-    window.perform_layout();
-    // No input from here on: the view enters play on its own and must keep moving.
-    constexpr int wanted = 20;
-    const std::chrono::steady_clock::time_point deadline =
-        std::chrono::steady_clock::now() + std::chrono::seconds(4);
-    while (std::chrono::steady_clock::now() < deadline && (*view).play_frames() < wanted) {
+void pump_for(gf::Window& window, Presenter presenter, std::chrono::milliseconds span) {
+    const std::chrono::steady_clock::time_point until = std::chrono::steady_clock::now() + span;
+    while (std::chrono::steady_clock::now() < until) {
         pump(window, presenter);
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
-    require((*view).playing(), std::string(name) + ": the view entered play without input");
-    require((*view).play_frames() >= wanted,
-            std::string(name) + ": play published " + std::to_string((*view).play_frames()) +
-                " frames in 4 s without input; wanted " + std::to_string(wanted));
+}
+
+// Pumps until the view has published `wanted` play frames or four seconds pass.
+void pump_until_frames(gf::Window& window, const PlayProbe& view, Presenter presenter, int wanted) {
+    const std::chrono::steady_clock::time_point deadline =
+        std::chrono::steady_clock::now() + std::chrono::seconds(4);
+    while (std::chrono::steady_clock::now() < deadline && view.play_frames() < wanted) {
+        pump(window, presenter);
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+}
+
+[[nodiscard]] std::shared_ptr<PlayProbe> make_probe(const std::string& name, ProbeOptions options) {
+    return gf::make_control<PlayProbe>(games::stable_id("paced-frames." + name), options);
+}
+
+// Reported frames: the view enters play on its own and keeps publishing, with no input.
+void enters_play_and_keeps_publishing(const std::string& name, ProbeOptions options) {
+    const std::shared_ptr<PlayProbe> view = make_probe(name + "-reported", options);
+    gf::Window window(view, {320, 200});
+    window.set_active(true);
+    window.perform_layout();
+    constexpr int wanted = 20;
+    pump_until_frames(window, *view, Presenter::reports, wanted);
+    require((*view).playing(), name + ": the view entered play without input");
+    require((*view).play_frames() >= wanted, name + ": play published " + std::to_string((*view).play_frames()) +
+                                                 " frames in 4 s without input; wanted " + std::to_string(wanted));
+}
+
+// Unreported frames: the view enters play, publishes, then rests with nothing scheduled
+// that publishes again (no timer stands in for a report); the next report resumes it.
+void rests_unreported_and_resumes_on_report(const std::string& name, ProbeOptions options) {
+    const std::shared_ptr<PlayProbe> view = make_probe(name + "-unreported", options);
+    gf::Window window(view, {320, 200});
+    window.set_active(true);
+    window.perform_layout();
+    pump_until_frames(window, *view, Presenter::silent, 1);
+    require((*view).playing() && (*view).play_frames() >= 1, name + ": the view entered play and published");
+    // Past any deadline frame a pending plan allows, then nothing more.
+    pump_for(window, Presenter::silent, std::chrono::milliseconds(200));
+    const int resting = (*view).play_frames();
+    pump_for(window, Presenter::silent, std::chrono::milliseconds(300));
+    require((*view).play_frames() == resting,
+            name + ": with no report the view rests; it published " +
+                std::to_string((*view).play_frames() - resting) + " frames unreported");
+    const int wanted = resting + 20;
+    pump_until_frames(window, *view, Presenter::reports, wanted);
+    require((*view).play_frames() >= wanted, name + ": the next report resumes the view; it published " +
+                                                 std::to_string((*view).play_frames() - resting) +
+                                                 " frames in 4 s; wanted 20");
 }
 
 }  // namespace
@@ -254,12 +292,11 @@ int main() {
             {"straight-into-play-waiting-on-work", ProbeOptions{.start_in_play = true, .waits_on_work = true}},
         };
         for (const Case& item : cases) {
-            enters_play_and_keeps_publishing((std::string(item.name) + "-reported").c_str(), item.options,
-                                             Presenter::reports);
-            enters_play_and_keeps_publishing((std::string(item.name) + "-unreported").c_str(), item.options,
-                                             Presenter::silent);
+            enters_play_and_keeps_publishing(item.name, item.options);
+            rests_unreported_and_resumes_on_report(item.name, item.options);
         }
-        std::cout << "paced frames: every view entered play and kept publishing without input\n";
+        std::cout << "paced frames: every view entered play without input, kept publishing on reports, "
+                     "rested without them and resumed\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "paced frames: " << error.what() << '\n';

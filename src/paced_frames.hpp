@@ -7,9 +7,10 @@
 // surface is not being shown (hidden, occluded) is simply not woken.
 //
 // The view's tick() handler is its step. A step that publishes a frame is followed by
-// the next once that frame is shown, or at the pacer's deadline when the window does
-// not report it (the clock asks the pacer again at the time its plan names, so a frame
-// that is never reported, or a report that never comes, cannot leave the view stuck). A step that publishes nothing (the view is waiting
+// the next once that frame is shown: every route a frame takes to the screen reports it.
+// A plan that answers pending is asked again at the time it names, the view's own
+// schedule. A frame never reported (a hidden window) leaves the view resting until the
+// next report or arm. A step that publishes nothing (the view is waiting
 // for a board being dealt, an animation's next phase, a pause before leaving) asks for
 // its own wake after interval(): that is for a view that animates on purpose slower
 // than the display (its own cadence), never for waiting. A view waiting on work of its
@@ -167,15 +168,10 @@ private:
         gf::FrameTime display_time{};
         bool armed = false;
         bool posted = false;
-        // The work timer is set to ask the pacer again (a pending plan's wake time, or
-        // the check after a frame was published), not to run a step.
+        // The work timer is set to ask the pacer again at a pending plan's wake time,
+        // not to run a step.
         bool awaiting = false;
     };
-
-    // How long after publishing a frame the clock asks the pacer again if no report has
-    // woken it: about two refreshes at 60 Hz. The pacer then answers pending with its
-    // deadline, and the deadline's frame follows. Frames normally come from reports.
-    static constexpr std::chrono::milliseconds report_check{34};
 
 private:
     static void arm(const std::shared_ptr<Core>& held) {
@@ -297,14 +293,10 @@ private:
         if (drew) {
             // The pacer posts the next step once this frame is shown (armed again after
             // a wait); a view with no surface yet is stepped again at the next turn.
-            if (!core.pacer) {
+            if (!core.pacer)
                 post(held);
-                return;
-            }
-            if ((*core.pacer).is_idle())
+            else if ((*core.pacer).is_idle())
                 (*core.pacer).arm();
-            // Asked again if no report comes; a report's step cancels it.
-            ask_again_at(core, gf::FrameClock::now() + report_check);
             return;
         }
         // Nothing drawn: the view waits on its own work, and wakes after its interval.

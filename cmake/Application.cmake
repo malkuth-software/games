@@ -165,7 +165,7 @@ target_link_libraries(view_input_tests PRIVATE game_ui)
 add_test(NAME view_input COMMAND view_input_tests)
 set_tests_properties(view_input PROPERTIES ENVIRONMENT "GAMES_ASSET_DIR=${GAMES_RUNTIME_ASSET_DIR}")
 # A pacer-driven view (src/paced_frames.hpp) entering play from a title with no input keeps
-# publishing, with frames reported shown and with a presenter that never reports.
+# publishing while its frames are reported shown; unreported, it rests and resumes on a report.
 add_executable(paced_frames_tests tests/paced_frames_tests.cpp)
 target_include_directories(paced_frames_tests PRIVATE src)
 target_link_libraries(paced_frames_tests PRIVATE GUIForms::Application)
