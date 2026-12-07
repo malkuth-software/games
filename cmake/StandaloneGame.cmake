@@ -43,23 +43,23 @@ if(DEFINED GAME_SHARED_ENGINE)
     add_test(NAME solver COMMAND solver_tests)
     set_tests_properties(solver PROPERTIES LABELS design)
   elseif(GAME_SHARED_ENGINE STREQUAL "sudoku")
-    include(FetchContent)
-    FetchContent_Declare(quickjs
-      GIT_REPOSITORY https://github.com/quickjs-ng/quickjs.git
-      GIT_TAG 8eb27e39848b73885e092777f0a67a4a2d8e5b99)
-    set(QJS_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
-    set(QJS_BUILD_LIBC OFF CACHE BOOL "" FORCE)
-    FetchContent_MakeAvailable(quickjs)
-    set_property(DIRECTORY "${quickjs_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
-    # quickjs.c uses INT_MAX; on _WIN32 it needs <limits.h> force-included (see CMakeLists.txt).
-    target_compile_options(qjs PRIVATE "$<$<PLATFORM_ID:Windows>:-include;limits.h>")
-    add_library(sudoku_generator "${PLAYSUITE_SOURCE_DIR}/games/sudoku/src/sudoku_bridge.cpp")
-    target_link_libraries(sudoku_generator PUBLIC game_rules PRIVATE qjs)
+    # The C++ port of engine.mjs, exact to the last bit of every score; see CMakeLists.txt.
+    add_library(sudoku_generator "${PLAYSUITE_SOURCE_DIR}/games/sudoku/src/sudoku_engine.cpp"
+      "${PLAYSUITE_SOURCE_DIR}/games/sudoku/src/sudoku_generator.cpp")
+    target_link_libraries(sudoku_generator PUBLIC game_rules)
+    if(NOT MSVC)
+      target_compile_options(sudoku_generator PRIVATE -ffp-contract=off)
+    endif()
     add_executable(sudoku_tests "${PLAYSUITE_SOURCE_DIR}/tests/sudoku_tests.cpp")
     target_link_libraries(sudoku_tests PRIVATE sudoku_generator)
     target_compile_definitions(sudoku_tests PRIVATE GAMES_TEST_ASSET_DIR="${PLAYSUITE_SOURCE_DIR}/assets")
     add_test(NAME sudoku COMMAND sudoku_tests)
     set_tests_properties(sudoku PROPERTIES LABELS design)
+    add_executable(sudoku_engine_tests "${PLAYSUITE_SOURCE_DIR}/tests/sudoku_engine_tests.cpp")
+    target_link_libraries(sudoku_engine_tests PRIVATE sudoku_generator)
+    target_compile_definitions(sudoku_engine_tests PRIVATE GAMES_TEST_ASSET_DIR="${PLAYSUITE_SOURCE_DIR}/assets"
+      GAMES_TEST_FIXTURE_DIR="${PLAYSUITE_SOURCE_DIR}/tests/fixtures")
+    add_test(NAME sudoku_engine COMMAND sudoku_engine_tests)
   else()
     # The cube is drawn by the render engine (the gems by GUI.Forms' engine, in the application).
     set(ENGINE_DIR "${PLAYSUITE_SOURCE_DIR}/shared/render")

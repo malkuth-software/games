@@ -196,7 +196,7 @@ The [Build installable PlaySuite workflow](https://github.com/falseywinchnet/gam
 
 Download installers and portable archives from [the latest release](https://github.com/falseywinchnet/games/releases/latest). macOS packages target Apple silicon and macOS 14 or later and are signed ad hoc, without Developer ID notarization. Linux packages target Ubuntu 24.04 or compatible systems and require X11.
 
-PlaySuite links reviewed GUI.Forms source for native windows, portable text and audio (including live synthesized voices); no development SDK is installed or exported. CMake fetches pinned QuickJS for offline Sudoku. No external JavaScript runtime or server is needed. FFmpeg and Pillow prepare release assets and are not runtime requirements. See [complete build instructions](docs/BUILDING.md).
+PlaySuite links reviewed GUI.Forms source for native windows, portable text and audio (including live synthesized voices); no development SDK is installed or exported. Sudoku generates offline in native code. No external JavaScript runtime or server is needed. FFmpeg and Pillow prepare release assets and are not runtime requirements. See [complete build instructions](docs/BUILDING.md).
 
 The smaller portable-core profile builds every game's rules and simulation without the application, and is useful for rules and numerical work:
 

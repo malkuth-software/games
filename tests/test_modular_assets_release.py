@@ -62,7 +62,7 @@ class ModuleAssets(unittest.TestCase):
     def runtime(self):
         self.audio(self.source, "music_menu_loop")
         for name, data in {"fonts/manifest.json": b'{"files": []}', "fonts/ATTRIBUTION.md": b"notice",
-                           "cards/card.png": CARD, "nature-lake.png": b"source", "sudoku/engine.js": b"engine"}.items():
+                           "cards/card.png": CARD, "nature-lake.png": b"source", "sudoku/calibration.json": b"calibration"}.items():
             target = self.source / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)

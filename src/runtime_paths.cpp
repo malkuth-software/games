@@ -39,7 +39,7 @@ void initialize_assets(const char* executable) {
     std::filesystem::path directory = std::filesystem::absolute(program).parent_path();
     const std::filesystem::path candidates[] = {directory / "assets", directory.parent_path() / "Resources/assets"};
     for (const std::filesystem::path& candidate : candidates) {
-        if (std::filesystem::is_regular_file(candidate / "sudoku/engine.js")) {
+        if (std::filesystem::is_regular_file(candidate / "sudoku/calibration.json")) {
             assets = candidate;
             return;
         }

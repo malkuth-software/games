@@ -9,7 +9,7 @@ template_harness/ and LLVM 22.1.8, CMake and Ninja on PATH, as for
 tools/harness_smoke.py, whose environment and toolchain this shares:
 
 1. configures the portable core (GAMES_BUILD_APPLICATION=OFF: every game core
-   and engine, QuickJS, no GUI.Forms) into .build/native-<platform>/games-core-sanitize
+   and engine, no GUI.Forms) into .build/native-<platform>/games-core-sanitize
    with the harness's toolchain file and the harness's sanitizer options
    (ci_build_steps.sanitizer_options: AddressSanitizer and UndefinedBehaviorSanitizer
    everywhere, LeakSanitizer on Linux and macOS, every report fatal), through

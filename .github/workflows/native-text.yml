@@ -149,7 +149,7 @@ jobs:
           echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
           CCACHE_DIR="$cache_dir" ccache --max-size=900M
           CCACHE_DIR="$cache_dir" ccache --zero-stats
-      # Pinned dependency sources (QuickJS, miniaudio) are fetched once and kept;
+      # Pinned dependency sources (miniaudio) are fetched once and kept;
       # a changed pin repopulates only that dependency.
       - uses: actions/cache@v4
         with:
