@@ -195,9 +195,8 @@ jobs:
         run: |
           sh template_harness/harness/install_linux_ci_packages.sh packages "$RUNNER_TEMP/apt-archives"
           # GUI.Forms builds against LLVM's libc++ 23 and libc++abi on Linux (cp33; owner, 2026-11-15):
-          # gui_forms/cmake/llvm.cmake passes -stdlib=libc++. apt.llvm.org, which the harness
-          # script has just added, has them; they move into the harness tables at its next bump.
-          sudo apt-get install -y --no-install-recommends lld-23 libc++-23-dev libc++abi-23-dev libunwind-23-dev
+          # gui_forms/cmake/llvm.cmake passes -stdlib=libc++. The harness script has just installed
+          # LLVM's release archive of the pinned release (harness/linux_llvm.py), which has them and lld.
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
       # GUI.Forms links the harness's static LLVM 23.1.7 runtime on Linux (one

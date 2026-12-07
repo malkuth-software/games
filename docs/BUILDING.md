@@ -7,7 +7,7 @@ Every platform follows GUI.Forms' LLVM 23 contract (`gui_forms/docs/building/reu
 | Platform | Compiler | Minimum |
 |---|---|---|
 | macOS | Homebrew `llvm@23` | macOS 14.0, Apple silicon only |
-| Linux x64 and arm64 | apt.llvm.org `llvm-toolchain-noble-23` | Ubuntu 24.04 |
+| Linux x64 and arm64 | LLVM's own 23.1.7 release archive (template_harness `harness/linux_llvm.py`, sha256-pinned) | Ubuntu 24.04 |
 | Windows | MSYS2 CLANG64 clang 23.1.7 (with winpthreads) | Windows 10 |
 
 On macOS the compiler is Homebrew's, but the C++ runtime is not: Homebrew's libc++ requires macOS 26. GUI.Forms builds libc++, libc++abi and libunwind from pinned LLVM 23.1.7 source for macOS 14 (`gui_forms/tools/build_macos_runtimes.py`); set `GUI_FORMS_LLVM_RUNTIME` to that folder. The toolchain file adds its headers, libraries and the 14.0 minimum, and `tools/package_macos.py --runtime "$GUI_FORMS_LLVM_RUNTIME"` ships those three libraries (about 1.6 MB) with their notices and audits the app's minimum.
