@@ -37,12 +37,24 @@ class CommandCapsule final : public CommandCapsuleControl {
     void bind_masters(SuiteModel& model);
     // Widest the capsule may grow; it wraps its commands onto more rows beyond this.
     void set_maximum_width(double width);
-    // The rectangle the capsule wants inside the given area, at the current opening.
+    // The rectangle the capsule wants inside the given area: at the current opening while it
+    // rests, and while it opens or folds the open capsule's (the envelope every frame of the
+    // animation fits), so that its host lays it out only at the animation's ends.
     [[nodiscard]] gf::Rect placement(gf::Rect area) const;
     // The drawn pill at the current opening, excluding the shadow margin.
     [[nodiscard]] gf::Size pill_size() const;
-    // Advances the opening animation; returns true while moving.
-    bool step(double dt, bool pointer_inside, bool reduced);
+    // What a step of the opening animation changed: nothing; a frame between its ends,
+    // which the capsule lays out alone (its bounds stand at the envelope, placement());
+    // or an end (it starts or settles), where its placement changes and its host lays it
+    // out again. Retained mode: the host's table is never laid out per frame.
+    enum class Step { still, frame, end };
+    // Advances the opening animation.
+    Step step(double dt, bool pointer_inside, bool reduced);
+    // A layout boundary: the capsule's size comes from placement(), never from its
+    // children, so a button shown, hidden or relabelled lays out the capsule alone.
+    [[nodiscard]] bool size_depends_on_content() const noexcept override {
+        return false;
+    }
     [[nodiscard]] bool open() const {
         return open_ > .001;
     }

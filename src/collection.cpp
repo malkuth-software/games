@@ -213,8 +213,19 @@ void Collection::tick() {
     // The placement includes the shadow margin, which doubles as a forgiving hover border.
     const bool inside = pointer_.x >= r.x && pointer_.x <= r.x + r.width && pointer_.y >= r.y - 8 &&
                         pointer_.y <= r.y + r.height;
-    if ((*capsule_).step(dt, inside, reduced_))
+    // Retained mode: the shell is laid out only where the capsule's placement changes, at
+    // the animation's ends; between them the capsule lays itself out alone, inside the
+    // envelope it was placed at.
+    switch ((*capsule_).step(dt, inside, reduced_)) {
+    case CommandCapsule::Step::end:
         invalidate(gf::Dirty::layout);
+        break;
+    case CommandCapsule::Step::frame:
+        (*capsule_).invalidate(gf::Dirty::arrange | gf::Dirty::paint);
+        break;
+    case CommandCapsule::Step::still:
+        break;
+    }
     refresh_ += dt;
     if (refresh_ > .2) {
         refresh_ = 0;

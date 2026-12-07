@@ -142,6 +142,22 @@ int main() {
         (*view).activate();
         static_cast<void>(window.paint(painter));
         PuzzleGame& game = (*view).game;
+        if ((game.kind == PuzzleKind::gems || game.kind == PuzzleKind::untangle) && (*view).board().x > 8) {
+            // A press on the background beside the board hits nothing and changes nothing, so
+            // it marks and publishes nothing (the class of the click that republished a whole
+            // game and repainted every control above it). The pointer arrives first, so that
+            // only the press and the release are measured.
+            const gf::Point beside{(*view).board().x * .5, (*view).board().y + (*view).board().height * .5};
+            point(window, *view, gf::PointerAction::move, beside);
+            window.perform_layout();
+            static_cast<void>(window.take_damage());
+            static_cast<void>(window.paint(painter));
+            static_cast<void>(window.take_damage());
+            point(window, *view, gf::PointerAction::down, beside);
+            point(window, *view, gf::PointerAction::up, beside);
+            window.perform_layout();
+            assert(window.take_damage().empty());
+        }
         if (game.kind == PuzzleKind::gems) {
             std::array<int, 96> before = game.state.grid;
             int a = 0, b = 1;
@@ -342,6 +358,30 @@ int main() {
             assert(gf::admit_font(font, gf::FontContext::factory_bundle).family == gf::FontFamilyId{});
 #endif
             assert((*title).visible.read() && (*title).arranged_bounds().x > (*button(*capsule, "capsule.back")).arranged_bounds().x);
+        }
+        {
+            // Retained mode: between its ends the capsule's opening lays out the capsule alone,
+            // never the shell or the game below it (the class: an animation laying out the
+            // table every frame). Only the ends lay the shell out again.
+            CommandCapsule& pill = *std::static_pointer_cast<CommandCapsule>(capsule);
+            pill.fold();
+            (*collection).invalidate(gf::Dirty::layout);
+            window.perform_layout();
+            assert(pill.step(.02, true, false) == CommandCapsule::Step::end);
+            (*collection).invalidate(gf::Dirty::layout);
+            window.perform_layout();
+            for (int frame = 0; frame < 3; ++frame) {
+                const gf::MetricsSnapshot before = window.metrics_snapshot();
+                assert(pill.step(.02, true, false) == CommandCapsule::Step::frame);
+                pill.invalidate(gf::Dirty::arrange | gf::Dirty::paint);
+                window.perform_layout();
+                const gf::MetricsSnapshot after = window.metrics_snapshot();
+                assert(after.controls_measured == before.controls_measured);
+                assert(after.controls_arranged - before.controls_arranged <= 1U + pill.children().size());
+            }
+            pill.fold();
+            (*collection).invalidate(gf::Dirty::layout);
+            window.perform_layout();
         }
         {
             // A real click, through the window's hit test (not an accessibility press), reaches a

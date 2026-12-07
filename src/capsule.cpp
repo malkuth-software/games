@@ -61,17 +61,31 @@ void CommandCapsule::on_command(int index) {
     }
 }
 void CommandCapsule::set_game(std::string title, std::vector<GameCommand> commands) {
+    // The same buttons (ids, kinds and tones) are kept: a changed label (Pause turning to
+    // Resume), enabled or checked state is written on the button, and only a relabelled
+    // capsule is laid out again, alone. Only a different set of commands rebuilds them.
     bool same = title == title_ && commands.size() == commands_.size();
     for (std::size_t i = 0; same && i < commands.size(); ++i)
-        same = commands[i].id == commands_[i].id && commands[i].label == commands_[i].label &&
-               commands[i].primary == commands_[i].primary && commands[i].toggle == commands_[i].toggle;
+        same = commands[i].id == commands_[i].id && commands[i].primary == commands_[i].primary &&
+               commands[i].toggle == commands_[i].toggle;
     if (same) {
+        bool relabelled = false;
         for (std::size_t i = 0; i < commands.size(); ++i) {
-            if ((*buttons_[i]).enabled.read() != commands[i].enabled)
-                (*buttons_[i]).enabled = commands[i].enabled;
-            (*buttons_[i]).set_checked(commands[i].checked);
+            SuiteButton& button = *buttons_[i];
+            if (commands[i].label != commands_[i].label) {
+                button.text = commands[i].label;
+                button.accessible_name = commands[i].label;
+                relabelled = true;
+            }
+            if (button.enabled.read() != commands[i].enabled)
+                button.enabled = commands[i].enabled;
+            button.set_checked(commands[i].checked);
         }
         commands_ = std::move(commands);
+        if (relabelled) {
+            layout_slots();
+            invalidate(gf::Dirty::arrange | gf::Dirty::paint);
+        }
         return;
     }
     for (const std::shared_ptr<SuiteButton>& b : buttons_)
@@ -157,14 +171,18 @@ gf::Size CommandCapsule::pill_size() const {
             std::ceil(folded_size_.height + (open_size_.height - folded_size_.height) * t)};
 }
 gf::Rect CommandCapsule::placement(gf::Rect area) const {
-    const gf::Size pill = pill_size();
+    // While it moves, the envelope: the open pill holds every frame between folded and open.
+    const bool moving = open_ > 0.0 && open_ < 1.0;
+    const gf::Size pill = moving ? gf::Size{std::ceil(std::max(folded_size_.width, open_size_.width)),
+                                            std::ceil(std::max(folded_size_.height, open_size_.height))}
+                                 : pill_size();
     const double w = pill.width, h = pill.height;
     // Expansion must not move Back or the primary commands away from a
     // pointer approaching them. Keep the same leading edge in both states.
     return {area.x + 8 - kMargin, area.y + 6 - kMargin, std::ceil(w) + 2 * kMargin,
             std::ceil(h) + 2 * kMargin};
 }
-bool CommandCapsule::step(double dt, bool inside, bool reduced) {
+CommandCapsule::Step CommandCapsule::step(double dt, bool inside, bool reduced) {
     if (inside || pinned_)
         idle_ = 0;
     else
@@ -173,9 +191,12 @@ bool CommandCapsule::step(double dt, bool inside, bool reduced) {
     const double target = inside || pinned_ || (open_ > 0 && idle_ < .45) ? 1.0 : 0.0;
     double next = reduced ? target : open_ + std::clamp(target - open_, -dt * 5.5, dt * 6.5);
     if (std::abs(next - open_) < 1e-6)
-        return false;
+        return Step::still;
+    // The clamp lands exactly on the target, so the ends are exact.
+    const bool was_resting = open_ == 0.0 || open_ == 1.0;
+    const bool rests = next == 0.0 || next == 1.0;
     open_ = next;
-    return true;
+    return was_resting || rests ? Step::end : Step::frame;
 }
 void CommandCapsule::arrange(gf::Rect bounds) {
     for (const std::shared_ptr<gf::Control>& child : children())

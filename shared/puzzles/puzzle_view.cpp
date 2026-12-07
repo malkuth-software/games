@@ -3428,9 +3428,9 @@ void PuzzleView::tick() {
             // A moved peg changes its incident threads and their crossing appearance.
             // The still scene keeps its retained yarn commands on ordinary cat frames.
             invalidate_static_scene();
-            invalidate_animation(was_celebrating ? client_rectangle() : untangle_board_damage());
+            untangle_areas.push_back(was_celebrating ? client_rectangle() : untangle_board_damage());
         }
-        // where things were and where they are now, each apart
+        // where things were and where they are now, each apart; one frame for them all
         for (const gf::Rect& area : untangle_animation_areas())
             untangle_areas.push_back(area);
         invalidate_animation_areas(untangle_areas);
@@ -3831,7 +3831,13 @@ void PuzzleView::pointer_down(gf::MouseEventArgs& e) {
         if (cell >= 37 && cell < 44)
             palette_ = cell - 36;
     }
-    invalidate_scene();
+    // Only a press that hit something (a cell, the cat, the solve frame) or holds a drag
+    // changes what the view shows. A press on the background republishes nothing: the
+    // whole surface published again repainted every control the window draws above it.
+    const bool touched = cell >= 0 || drag_ >= 0 || cat_carried_ || drag_subject_ != DragSubject::none ||
+                         (game.kind == PuzzleKind::solve && in_rect(board_, local_position));
+    if (touched)
+        invalidate_scene();
     e.handled = true;
 }
 
