@@ -199,7 +199,8 @@ private:
 enum class Presenter {
     // Takes each surface's newest frame and reports it shown, as a host's present does.
     reports,
-    // Never takes or reports a frame: a window that is not showing the surface.
+    // Never takes, presents or reports a frame: a window that is not showing the surface.
+    // Its frames stay waiting for the window, and the first present after it reports them.
     silent,
 };
 
@@ -207,9 +208,9 @@ enum class Presenter {
 void pump(gf::Window& window, Presenter presenter) {
     static_cast<void>(window.drain_posted_work());
     static_cast<void>(window.poll_frame_schedule(gf::FrameClock::now()));
-    const std::vector<gf::LiveSurfacePresentation> presentations = window.take_live_surface_presentations();
     if (presenter == Presenter::silent)
         return;
+    const std::vector<gf::LiveSurfacePresentation> presentations = window.take_live_surface_presentations();
     for (const gf::LiveSurfacePresentation& presentation : presentations) {
         if (!presentation.surface)
             continue;

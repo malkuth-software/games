@@ -32,8 +32,10 @@ void flush(gf::Window& window, PaintSink& painter) {
     static_cast<void>(window.take_damage());
 }
 // One turn of the window as a host gives it: each live surface's newest frame is taken
-// and reported shown (its pacer then posts the next step), the posted work runs (a paced
-// view's steps come this way), then the timers at `at`.
+// and reported shown (its pacer then posts the next step), the timers at `at`, then the
+// posted work (a paced view's steps come this way). One turn gives a view one step: a
+// step posted by input runs once, after the timers, so a poll ahead in time does not
+// also run the view's next timed step within the same turn.
 void turn(gf::Window& window, gf::FrameTime at) {
     const std::vector<gf::LiveSurfacePresentation> presentations = window.take_live_surface_presentations();
     for (const gf::LiveSurfacePresentation& item : presentations) {
@@ -43,8 +45,8 @@ void turn(gf::Window& window, gf::FrameTime at) {
         if (shown)
             window.report_live_surface_shown(*item.surface, shown.generation());
     }
-    static_cast<void>(window.drain_posted_work());
     static_cast<void>(window.poll_frame_schedule(at));
+    static_cast<void>(window.drain_posted_work());
 }
 void check(games::PuzzleKind kind) {
     std::shared_ptr<games::PuzzleView> view =
