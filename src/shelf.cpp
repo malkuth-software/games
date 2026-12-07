@@ -968,6 +968,11 @@ SceneRect ShelfView::box_cover(std::size_t box, gf::Insets outsets) const {
     return device_cover(slot.x - outsets.left, slot.y - outsets.top, slot.width + outsets.left + outsets.right,
                         slot.height + outsets.top + outsets.bottom, scene_scale_);
 }
+// The frame check probe's helpers, defined below with the probe.
+namespace {
+bool shelf_frame_check_on();
+void check_canvas_settled(std::span<const std::byte> pixels, const char* what);
+} // namespace
 bool ShelfView::draw_layer(std::unique_ptr<gf::PaintFramebuffer>& held, SceneLayer& layer, SceneRect cover,
                            SceneLayerKind kind, std::size_t index) {
     const int width = cover.x1 - cover.x0, height = cover.y1 - cover.y0;
