@@ -6,6 +6,7 @@
 #include "gui_forms/paint_framebuffer.hpp"
 #include "gui_forms/resources.hpp"
 #include "gui_forms/timer.hpp"
+#include "paced_frames.hpp"
 #include "gui_forms/events/key_events/key_events.hpp"
 #include "kitten.hpp"
 #include "gem_art.hpp"
@@ -171,7 +172,7 @@ class PuzzleView final : public gf::Control, public CommandSource {
     std::array<std::shared_ptr<gf::Button>, 9> buttons_;
     std::shared_ptr<gf::TextBox> name_;
     std::vector<gf::SubscriptionToken> subscriptions_;
-    std::unique_ptr<gf::Timer> timer_;
+    std::unique_ptr<games::PacedFrames> timer_;
     gf::ImageId image_{}, nature_{}, curator_{};
     gf::Size image_size_{};
     PuzzleRaster raster_;
@@ -264,6 +265,7 @@ class PuzzleView final : public gf::Control, public CommandSource {
     // A changed area of the gem layer (device pixels) in points.
     [[nodiscard]] gf::Rect gem_change_rect(render::Rect device_area) const;
     std::chrono::steady_clock::time_point fx_clock_{};
+    gf::FrameTime step_time_{};  // the display time of the tick being run (on_live_tick)
     std::uint32_t fx_seed_ = 0x9E3779B9u;
     double shake_ = 0, callout_life_ = 0;
     std::string callout_;
@@ -299,7 +301,12 @@ class PuzzleView final : public gf::Control, public CommandSource {
     void on_attached_to_window() override;
     void on_detaching_from_window(gf::SurfaceRoot&) noexcept override;
     void action(gf::ButtonBase& button);
+    // The paced frame's step: steps the board to the frame's display time (tick).
+    void on_live_tick();
+    // One step of the board, at motion_now(); tests call it directly.
     void tick();
+    // The display time of the tick being run, else the clock.
+    [[nodiscard]] gf::FrameTime motion_now() const;
     void render();
     void request_render();
     void fit_raster();

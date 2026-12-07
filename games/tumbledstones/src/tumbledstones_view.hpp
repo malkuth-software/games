@@ -18,6 +18,7 @@
 #include "gui_forms/drag/drag_tracker/drag_tracker.hpp"
 #include "gui_forms/threading.hpp"
 #include "gui_forms/timer.hpp"
+#include "paced_frames.hpp"
 #include "gui_forms/events/key_events/key_events.hpp"
 
 #include <array>
@@ -85,7 +86,7 @@ private:
     Layout layout_;
     render::Surface surface_;
     bool surface_attached_ = false;
-    std::unique_ptr<gf::Timer> timer_;
+    std::unique_ptr<games::PacedFrames> timer_;
     std::vector<gf::SubscriptionToken> subscriptions_;
     std::chrono::steady_clock::time_point last_tick_{};
     double scale_ = 1;

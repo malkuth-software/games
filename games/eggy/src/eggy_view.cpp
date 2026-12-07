@@ -100,18 +100,23 @@ void EggyView::on_attached_to_window() {
     audio_start(asset_dir());
     subs_.push_back(visible_changed().subscribe(*this, gf::Delegate<bool>::bind<EggyView, &EggyView::cabinet_visibility>(*this)));
     cabinet_visibility(visible.read());
-    timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(66));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     subs_.push_back((*timer_).tick().subscribe(*this, gf::Delegate<>::bind<EggyView, &EggyView::tick>(*this)));
     activation_ = (*attached_window()).active_changed().subscribe(
         *this, gf::Delegate<bool>::bind<EggyView, &EggyView::window_activation>(*this));
     last_ = std::chrono::steady_clock::now();
     (*timer_).start();
+    climb_timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(1000));
+    subs_.push_back((*climb_timer_).tick().subscribe(*this, gf::Delegate<>::bind<EggyView, &EggyView::climb_tick>(*this)));
+    (*climb_timer_).start();
 }
 
 void EggyView::on_detaching_from_window(gf::SurfaceRoot&) noexcept {
     try { persist(); } catch (...) {}
     if (timer_) (*timer_).stop();
     timer_.reset();
+    if (climb_timer_) (*climb_timer_).stop();
+    climb_timer_.reset();
     activation_ = gf::SubscriptionToken{};
     audio_stop();
 }
@@ -363,21 +368,18 @@ void EggyView::handle(const Event& e) {
 
 // ------------------------------------------------------------------ loop
 void EggyView::tick() {
-    const auto now = std::chrono::steady_clock::now();
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(surface_);
+    const std::chrono::steady_clock::time_point now = (*timer_).display_time();
     const double dt = std::clamp(std::chrono::duration<double>(now - last_).count(), 0.0, 2.0);
     last_ = now;
+    if (!visible.read()) {
+        climb_unseen(dt);
+        return;
+    }
     ++ticks_;
     t_ += dt;
     Sim& s = *sim_;
-    if (!visible.read()) {
-        s.in=Input{};
-        if(panel_ != Panel::title && panel_ != Panel::finale)
-            for(double left=dt;left>1e-6;left-=.25)s.step(std::min(left,.25));
-        s.events.clear();
-        save_t_+=dt;
-        if(save_t_>15){save_t_=0;persist();}
-        return;
-    }
     // input
     const bool playing = panel_ == Panel::none;
     s.in = Input{};
@@ -557,6 +559,28 @@ void EggyView::tick() {
     }
     if (!direct_ || std::getenv("EGGY_NO_DIRECT")) invalidate(gf::Dirty::paint);
 
+}
+
+// The frame clock rests while Eggy is hidden or the window is occluded; the climb does not.
+// This clock steps it once a second then, and does nothing while frames are being drawn.
+void EggyView::climb_tick() {
+    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    if (now - last_ < std::chrono::milliseconds(1500)) return;
+    const double dt = std::clamp(std::chrono::duration<double>(now - last_).count(), 0.0, 2.0);
+    last_ = now;
+    climb_unseen(dt);
+}
+
+void EggyView::climb_unseen(double dt) {
+    ++ticks_;
+    t_ += dt;
+    Sim& s = *sim_;
+    s.in = Input{};
+    if (panel_ != Panel::title && panel_ != Panel::finale)
+        for (double left = dt; left > 1e-6; left -= .25) s.step(std::min(left, .25));
+    s.events.clear();
+    save_t_ += dt;
+    if (save_t_ > 15) { save_t_ = 0; persist(); }
 }
 
 // ------------------------------------------------------------------ base camp

@@ -621,7 +621,7 @@ void ShelfView::on_attached_to_window() {
     wood_.make(*attached_window());
     wood_scale_ = (*attached_window()).scale();
     (*rows_).wood = &wood_;
-    timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(16));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     gf::on((*timer_).tick(), *this, &ShelfView::tick);
     last_ = std::chrono::steady_clock::now();
     (*timer_).start();
@@ -640,6 +640,8 @@ void ShelfView::on_detaching_from_window(gf::SurfaceRoot& window) noexcept {
 void ShelfView::request_animation() {
     if (!timer_ || !visible.read())
         return;
+    // Stopped: the first step after this counts from now, not from the last
+    // step before the rest (no fixed 0.1 s step after a rest).
     if (!(*timer_).enabled())
         last_ = std::chrono::steady_clock::now();
     (*timer_).start();
@@ -649,7 +651,9 @@ void ShelfView::on_pointer_preview(gf::PointerEvent& e) {
     gf::Control::on_pointer_preview(e);
 }
 void ShelfView::tick() {
-    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(surface_);
+    const std::chrono::steady_clock::time_point now = (*timer_).display_time();
     const double dt = std::clamp(std::chrono::duration<double>(now - last_).count(), 0.0, .1);
     last_ = now;
     if (!visible.read()) {

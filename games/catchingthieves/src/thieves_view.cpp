@@ -158,7 +158,7 @@ void ThievesView::retire(std::unique_ptr<Worker>& w) {
 
 void ThievesView::on_attached_to_window() {
     audio_start(asset_dir());
-    timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(33));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     subs_.push_back((*timer_).tick().subscribe(*this, gf::Delegate<>::bind<ThievesView, &ThievesView::tick>(*this)));
     last_ = std::chrono::steady_clock::now();
     if (cab_front_ && visible.read()) (*timer_).start();
@@ -788,9 +788,11 @@ void ThievesView::commit_queued_moves() {
 }
 
 void ThievesView::tick() {
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(pixels_.live());
     ++timer_callbacks_;
     if (!cab_front_ || !visible.read()) { if (timer_) (*timer_).stop(); return; }
-    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const std::chrono::steady_clock::time_point now = (*timer_).display_time();
     const double dt = std::clamp(std::chrono::duration<double>(now - last_).count(), 0.0, .25);
     last_ = now; t_ += dt;
     run_script(); poll_workers(); commit_queued_moves();

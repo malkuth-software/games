@@ -9,6 +9,8 @@
 #include "gui_forms/basic_controls.hpp"
 #include "gui_forms/live_surface.hpp"
 #include "gui_forms/timer.hpp"
+#include "paced_frames.hpp"
+#include "gui_forms/timer.hpp"
 #include "gui_forms/events/key_events/key_events.hpp"
 
 #include <chrono>
@@ -111,7 +113,12 @@ private:
     LineBank lines_;
     Canvas frame_;
     std::shared_ptr<gf::LiveSurface> surface_;
-    std::unique_ptr<gf::Timer> timer_;
+    // The frame clock: frames paced by the surface's pacer while Eggy is shown; not
+    // woken while she is hidden or the window is occluded.
+    std::unique_ptr<games::PacedFrames> timer_;
+    // The climb goes on while nothing is shown: a step a second, drawing nothing, whenever
+    // the frame clock rests.
+    std::unique_ptr<gf::Timer> climb_timer_;
     std::vector<gf::SubscriptionToken> subs_;
     gf::SubscriptionToken activation_{};  // the window's, dropped on detach
     std::chrono::steady_clock::time_point last_{};
@@ -155,6 +162,9 @@ private:
     void on_attached_to_window() override;
     void on_detaching_from_window(gf::SurfaceRoot& window) noexcept override;
     void tick();
+    void climb_tick();
+    // The climb's step while Eggy is not drawn (a hidden tab, an occluded window).
+    void climb_unseen(double dt);
     void handle(const Event& e);
     void say(const std::string& category, double chance = 1.0);
     void say_text(const std::string& text, bool officer = false, double dur = 0);

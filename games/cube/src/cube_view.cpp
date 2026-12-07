@@ -269,7 +269,7 @@ void CubeView::after_step(std::size_t before, int pair) {
 // ---------------------------------------------------------------- the shell
 
 void CubeView::on_attached_to_window() {
-    timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(16));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     interval_ = 16;
     subscriptions_.push_back(
         (*timer_).tick().subscribe(*this, gf::Delegate<>::bind<CubeView, &CubeView::tick>(*this)));
@@ -522,13 +522,15 @@ bool CubeView::settled() const {
 }
 
 void CubeView::tick() {
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(surface_.live());
     if (!visible.read() || !front_) {
         if (timer_) {
             (*timer_).stop();
         }
         return;
     }
-    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const std::chrono::steady_clock::time_point now = (*timer_).display_time();
     const double seconds = std::clamp(std::chrono::duration<double>(now - last_tick_).count(), 0.0, .1);
     last_tick_ = now;
     if (waiting_ && next_.board.valid() &&

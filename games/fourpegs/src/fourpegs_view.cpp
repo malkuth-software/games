@@ -93,7 +93,7 @@ FourPegsView::FourPegsView(gf::StableId id, Options opt) : gf::Control(std::move
 
 void FourPegsView::on_attached_to_window() {
     audio_start(asset_dir());
-    timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(33));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     subs_.push_back((*timer_).tick().subscribe(*this, gf::Delegate<>::bind<FourPegsView, &FourPegsView::tick>(*this)));
     subs_.push_back((*attached_window()).active_changed().subscribe(
         *this, gf::Delegate<bool>::bind<FourPegsView, &FourPegsView::active_changed>(*this)));
@@ -346,7 +346,9 @@ void FourPegsView::run_script() {
 }
 
 void FourPegsView::tick() {
-    const auto now = std::chrono::steady_clock::now();
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(pixels_.live());
+    const std::chrono::steady_clock::time_point now = (*timer_).display_time();
     const double dt = std::clamp(std::chrono::duration<double>(now - last_).count(), 0.0, .25);
     last_ = now;
     ++ticks_;

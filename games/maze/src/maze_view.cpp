@@ -71,7 +71,7 @@ void MazeView::on_attached_to_window() {
     use_poster_art(asset_dir() + "/maze/posters");
     use_resident_art(asset_dir() + "/maze/residents");
     subs_.push_back(visible_changed().subscribe(*this, gf::Delegate<bool>::bind<MazeView, &MazeView::on_visible_changed>(*this)));
-    timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(33));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     subs_.push_back((*timer_).tick().subscribe(*this, gf::Delegate<>::bind<MazeView, &MazeView::tick>(*this)));
     // the passive player walks only while the window is in use: coming back to it wakes the maze
     subs_.push_back((*attached_window()).active_changed().subscribe(*this, gf::Delegate<bool>::bind<MazeView, &MazeView::on_window_active>(*this)));
@@ -412,9 +412,11 @@ bool MazeView::controls_fit() const {
 }
 
 void MazeView::tick() {
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(pixels_.live());
     if (!visible.read() || !cab_front_) { if (timer_) (*timer_).stop(); return; }
     ++timer_callbacks_;
-    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const std::chrono::steady_clock::time_point now = (*timer_).display_time();
     const double elapsed = std::max(0.0,std::chrono::duration<double>(now-last_).count());
     // A quiet scene sleeps to its next event. Consume that elapsed quiet time,
     // while preserving the existing bounded step for active simulation.

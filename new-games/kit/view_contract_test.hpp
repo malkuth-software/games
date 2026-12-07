@@ -100,16 +100,42 @@ inline void contract_write_frame(const gf::LiveSurfaceFrame& frame, const std::s
     }
 }
 
+// One turn of the window as a host gives it: the posted work (a paced view's next step
+// comes this way, from its surface's pacer), the timers, then the present: every live
+// surface's newest frame is taken and reported shown, as a host's present tick does, so
+// the pacer schedules the view's next frame. Returns whether a new frame was shown.
+inline bool contract_pump(gf::Window& window) {
+    static_cast<void>(window.drain_posted_work());
+    static_cast<void>(window.poll_frame_schedule(gf::FrameClock::now()));
+    const std::vector<gf::LiveSurfacePresentation> presentations = window.take_live_surface_presentations();
+    bool shown = false;
+    for (const gf::LiveSurfacePresentation& presentation : presentations) {
+        if (!presentation.surface)
+            continue;
+        const gf::LiveSurfaceFrame frame = (*presentation.surface).acquire_for_presentation(&window);
+        if (!frame)
+            continue;
+        window.report_live_surface_shown(*presentation.surface, frame.generation());
+        shown = true;
+    }
+    return shown;
+}
+
 // Pumps the window until the view publishes a frame newer than `after`.
 inline gf::LiveSurfaceFrame contract_next_frame(gf::Window& window, std::shared_ptr<gf::LiveSurface>& surface,
                                                 std::uint64_t after, const char* waiting_for) {
     const std::chrono::steady_clock::time_point deadline =
         std::chrono::steady_clock::now() + std::chrono::seconds(12);
     while (std::chrono::steady_clock::now() < deadline) {
+        static_cast<void>(window.drain_posted_work());
         static_cast<void>(window.poll_frame_schedule(gf::FrameClock::now()));
         const std::vector<gf::LiveSurfacePresentation> presentations = window.take_live_surface_presentations();
         for (std::size_t index = 0; index < presentations.size(); ++index) {
             surface = presentations[index].surface;
+            // Shown, as a host's present tick reports it: the view's pacer moves on.
+            const gf::LiveSurfaceFrame shown = (*surface).acquire_for_presentation(&window);
+            if (shown)
+                window.report_live_surface_shown(*surface, shown.generation());
         }
         // A resized surface shows its previous frame until the game publishes at the new
         // size; that carried frame is not the game's answer.
@@ -145,11 +171,16 @@ inline bool contract_quiet(const gf::Window& window) {
 inline bool contract_settle(gf::Window& window, double seconds) {
     const gf::FrameTime deadline =
         gf::FrameClock::now() + std::chrono::milliseconds(static_cast<long long>(seconds * 1000));
-    while (!contract_quiet(window) && gf::FrameClock::now() < deadline) {
-        static_cast<void>(window.poll_frame_schedule(gf::FrameClock::now()));
+    // Quiet as well: a paced view publishes nothing for several turns in a row (its
+    // frames come from its pacer, not from a wake the window holds).
+    int still = 0;
+    while (gf::FrameClock::now() < deadline) {
+        still = contract_pump(window) ? 0 : still + 1;
+        if (still >= 4 && contract_quiet(window))
+            break;
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    const bool settled = contract_quiet(window);
+    const bool settled = still >= 4 && contract_quiet(window);
     return settled;
 }
 

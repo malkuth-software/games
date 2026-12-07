@@ -128,7 +128,7 @@ ZenView::ZenView(gf::StableId id, Options options) : gf::Control(std::move(id)),
 
 void ZenView::on_attached_to_window() {
     audio_start(asset_dir());
-    timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(16));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     subs_.push_back((*timer_).tick().subscribe(*this, gf::Delegate<>::bind<ZenView, &ZenView::tick>(*this)));
     last_ = std::chrono::steady_clock::now();
     (*timer_).start();
@@ -678,8 +678,10 @@ void ZenView::step_sound(double dt) {
 }
 
 void ZenView::tick() {
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(surface_);
     if (!cab_front_ || !effectively_visible()) return;
-    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const std::chrono::steady_clock::time_point now = (*timer_).display_time();
     const double dt = std::clamp(std::chrono::duration<double>(now - last_).count(), 0.0, 0.1);
     last_ = now;
     t_ += dt;

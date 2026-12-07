@@ -2,6 +2,7 @@
 #include "gui_forms/live_surface.hpp"
 #include "gui_forms/paint_framebuffer.hpp"
 #include "gui_forms/timer.hpp"
+#include "paced_frames.hpp"
 #include "shelf_arrow_control.hpp"  // generated from controls/shelf-arrow.control
 #include "shelf_scene.hpp"
 #include "suite.hpp"
@@ -253,7 +254,7 @@ class ShelfView final : public gf::Control {
     double launch_t_ = 0;
     void launch(Entry entry);
     std::array<std::shared_ptr<SuiteButton>, 4> switches_{};
-    std::unique_ptr<gf::Timer> timer_;
+    std::unique_ptr<games::PacedFrames> timer_;
     std::chrono::steady_clock::time_point last_{};
     Entry selection_ = entries.front();
     Entry shown_ = entries.front(); // the box the ticket describes: last hovered or chosen

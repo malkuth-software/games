@@ -490,9 +490,9 @@ void PuzzleView::initialize_control_tree() {
     add_child(name_);
 }
 void PuzzleView::on_attached_to_window() {
-    timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(16));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     subscriptions_.push_back((*timer_).tick().subscribe(
-        *this, gf::Delegate<>::bind<PuzzleView, &PuzzleView::tick>(*this)));
+        *this, gf::Delegate<>::bind<PuzzleView, &PuzzleView::on_live_tick>(*this)));
     if (game.kind == PuzzleKind::cube) {
         nature_ = load_art(*attached_window(), "nature-lake.png");
         raster_.load_environment(asset_directory() + "/nature-lake.gpix");
@@ -669,7 +669,7 @@ void PuzzleView::upload_gem_layer() {
 // ring. The painter draws the same for a frame with effects over it.
 void PuzzleView::compose_gems(const render::Target& target, render::Rect area) {
     const double device = framebuffer_scale_, cell = board_.width / 8;
-    const double t = std::chrono::duration<double>(gf::FrameClock::now() - clock_start_).count();
+    const double t = std::chrono::duration<double>(motion_now() - clock_start_).count();
     struct Square {
         gf::Rect board;
         double cell, device;
@@ -796,7 +796,7 @@ void PuzzleView::copy_gem(const GemPicture& picture, double x, double y, render:
     }
 }
 double PuzzleView::elapsed() const {
-    return std::chrono::duration<double>(gf::FrameClock::now() - animation_start_).count();
+    return std::chrono::duration<double>(motion_now() - animation_start_).count();
 }
 void PuzzleView::request_render() {
     raster_dirty_ = true;
@@ -822,7 +822,7 @@ void PuzzleView::render() {
         const render::Rect box = gem_box();
         const double origin_x = (board_.x * device - box.x0) * gem_scale_,
                      origin_y = (board_.y * device - box.y0) * gem_scale_;
-        double time = std::chrono::duration<double>(gf::FrameClock::now() - clock_start_).count();
+        double time = std::chrono::duration<double>(motion_now() - clock_start_).count();
         double cell = board_.width * device * gem_scale_ / 8.0;
         double t = elapsed();
         bool moving = animation_duration_ > 0 && t < animation_duration_;
@@ -870,7 +870,7 @@ void PuzzleView::render() {
                 partner = py * 8 + px;
         }
         const double intro_t =
-            intro_ ? std::chrono::duration<double>(gf::FrameClock::now() - intro_start_).count()
+            intro_ ? std::chrono::duration<double>(motion_now() - intro_start_).count()
                    : 9;
         if (intro_ && intro_t > 1.4)
             intro_ = false;
@@ -1249,7 +1249,7 @@ void PuzzleView::spawn_effects(const std::array<int, 96>& before, const std::arr
     }
 }
 void PuzzleView::step_effects() {
-    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const std::chrono::steady_clock::time_point now = motion_now();
     const double dt = std::clamp(std::chrono::duration<double>(now - fx_clock_).count(), 0.0, .05);
     fx_clock_ = now;
     fx_dt_ = dt;
@@ -1331,7 +1331,7 @@ std::vector<gf::Rect> PuzzleView::effect_areas() const {
 void PuzzleView::paint_gems(gf::Painter& p, int part) {
     const gf::Rect b = client_rectangle();
     const double cell = board_.width / 8;
-    const double t = std::chrono::duration<double>(gf::FrameClock::now() - clock_start_).count();
+    const double t = std::chrono::duration<double>(motion_now() - clock_start_).count();
     const gf::Point shake{shake_ > 0 ? std::sin(t * 61) * shake_ * cell * .08 : 0,
                           shake_ > 0 ? std::cos(t * 47) * shake_ * cell * .08 : 0};
     if (part < 0 || part == 0) {
@@ -1554,7 +1554,7 @@ bool PuzzleView::update_untangle_geometry() {
 }
 void PuzzleView::paint_untangle(gf::Painter& p, int part) {
     const gf::Rect b = client_rectangle();
-    const double t = std::chrono::duration<double>(gf::FrameClock::now() - clock_start_).count();
+    const double t = std::chrono::duration<double>(motion_now() - clock_start_).count();
     const double pad = std::max(14.0, board_.width * .045);
     const gf::Rect cushion{board_.x - pad, board_.y - pad, board_.width + 2 * pad,
                            board_.height + 2 * pad};
@@ -3332,6 +3332,18 @@ gf::Rect PuzzleView::untangle_animation_bounds() const {
                                            puff_radius * 2, puff_radius * 2});
     }
     return damage;
+}
+gf::FrameTime PuzzleView::motion_now() const {
+    const gf::FrameTime result = step_time_ != gf::FrameTime{} ? step_time_ : gf::FrameClock::now();
+    return result;
+}
+void PuzzleView::on_live_tick() {
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(surface_);
+    // Motion in this tick is evaluated at the display time its frame is shown at.
+    step_time_ = (*timer_).display_time();
+    tick();
+    step_time_ = gf::FrameTime{};
 }
 void PuzzleView::tick() {
     if (!effectively_visible()) {

@@ -14,6 +14,7 @@
 #include "gui_forms/controls/text_box.hpp"
 #include "gui_forms/live_surface.hpp"
 #include "gui_forms/timer.hpp"
+#include "paced_frames.hpp"
 #include "gui_forms/events/key_events/key_events.hpp"
 
 #include <chrono>
@@ -175,7 +176,7 @@ private:
     int phys_w_ = 0, phys_h_ = 0;
     Canvas frame_;
     std::shared_ptr<gf::LiveSurface> surface_;
-    std::unique_ptr<gf::Timer> timer_;
+    std::unique_ptr<games::PacedFrames> timer_;
     std::vector<gf::SubscriptionToken> subs_;
     bool direct_ = false;
     std::vector<int> xmap_, ymap_;

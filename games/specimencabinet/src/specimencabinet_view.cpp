@@ -117,7 +117,7 @@ void SpecimenCabinetView::keep_studio_busy() {
 
 void SpecimenCabinetView::on_attached_to_window() {
     gf::Window& window = *attached_window();
-    timer_ = std::make_unique<gf::Timer>(window, std::chrono::milliseconds(16));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     subscriptions_.push_back(
         (*timer_).tick().subscribe(*this, gf::Delegate<>::bind<SpecimenCabinetView, &SpecimenCabinetView::tick>(*this)));
     subscriptions_.push_back(window.active_changed().subscribe(
@@ -244,12 +244,14 @@ void SpecimenCabinetView::step_drops(double seconds) {
 }
 
 void SpecimenCabinetView::tick() {
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(surface_.live());
     if (!visible.read() || !front_) {
         if (timer_)
             (*timer_).stop();
         return;
     }
-    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const std::chrono::steady_clock::time_point now = (*timer_).display_time();
     const double elapsed = std::chrono::duration<double>(now - last_tick_).count();
     const double seconds = std::clamp(elapsed, 0.0, .1);
     last_tick_ = now;
