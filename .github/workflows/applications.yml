@@ -205,6 +205,9 @@ jobs:
           brew install ninja ccache zstd
           prefix=$(python3 "template_harness/harness/pinned_toolchain.py" path --host macos-arm64 --cache "$RUNNER_TEMP/pinned-toolchain")
           echo "$prefix/bin" >> "$GITHUB_PATH"
+          # Upstream clang finds no SDK by itself (Homebrew's had a config file for it);
+          # CMake builds that name one (llvm.cmake: the newest 15.x) override this.
+          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
           echo "OBJCXX=clang++" >> "$GITHUB_ENV"
