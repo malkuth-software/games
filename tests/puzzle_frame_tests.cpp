@@ -31,6 +31,21 @@ void flush(gf::Window& window, PaintSink& painter) {
     static_cast<void>(window.paint(painter));
     static_cast<void>(window.take_damage());
 }
+// One turn of the window as a host gives it: each live surface's newest frame is taken
+// and reported shown (its pacer then posts the next step), the posted work runs (a paced
+// view's steps come this way), then the timers at `at`.
+void turn(gf::Window& window, gf::FrameTime at) {
+    const std::vector<gf::LiveSurfacePresentation> presentations = window.take_live_surface_presentations();
+    for (const gf::LiveSurfacePresentation& item : presentations) {
+        if (!item.surface)
+            continue;
+        const gf::LiveSurfaceFrame shown = (*item.surface).acquire_for_presentation(&window);
+        if (shown)
+            window.report_live_surface_shown(*item.surface, shown.generation());
+    }
+    static_cast<void>(window.drain_posted_work());
+    static_cast<void>(window.poll_frame_schedule(at));
+}
 void check(games::PuzzleKind kind) {
     std::shared_ptr<games::PuzzleView> view =
         gf::make_control<games::PuzzleView>(gf::StableId("puzzle"), kind);
@@ -49,8 +64,7 @@ void check(games::PuzzleKind kind) {
         // A resting board changes only at the ambient clock's steps (fifteen a second): let one
         // pass in real time so the tick has breathing or sparkle to draw.
         std::this_thread::sleep_for(std::chrono::milliseconds(80));
-        static_cast<void>(
-            window.poll_frame_schedule(gf::FrameClock::now() + std::chrono::milliseconds(30)));
+        turn(window, gf::FrameClock::now() + std::chrono::milliseconds(30));
         const gf::Rect damage = window.take_damage().bounds();
         const gf::Rect board = (*view).board();
         require(!damage.empty() && gf::Rect::intersection(damage, board) == damage,
@@ -71,8 +85,7 @@ void check(games::PuzzleKind kind) {
         }
         require(window.image_resource_snapshot().revision == initial,
                 "A burst of Cube pointer input is coalesced before rasterization");
-        static_cast<void>(
-            window.poll_frame_schedule(gf::FrameClock::now() + std::chrono::milliseconds(30)));
+        turn(window, gf::FrameClock::now() + std::chrono::milliseconds(30));
         require(window.image_resource_snapshot().revision == initial + 1,
                 "Cube publishes one raster for the latest pointer state");
     }
@@ -112,8 +125,7 @@ void check_gems_input(bool drag) {
     PaintSink painter;
     flush(window, painter);
     // Exercise the animated path; the older collection test uses reduced motion.
-    static_cast<void>(
-        window.poll_frame_schedule(gf::FrameClock::now() + std::chrono::milliseconds(30)));
+    turn(window, gf::FrameClock::now() + std::chrono::milliseconds(30));
     flush(window, painter);
     gem_pointer(window, *view, gf::PointerAction::down, from);
     if (drag)

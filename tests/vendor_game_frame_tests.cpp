@@ -119,6 +119,22 @@ void stir(gf::Window& window) {
     move.position = {100.0 + column * 37.0, 150.0 + row * 61.0};
     static_cast<void>(window.dispatch_pointer(move));
 }
+// One turn of the window as a host gives it: the posted work (a paced game's next step
+// comes this way, from its surface's pacer), the timers, then the present: each live
+// surface's newest frame is taken and reported shown, so the pacer schedules the next.
+void turn(gf::Window& window, std::shared_ptr<gf::LiveSurface>& surface) {
+    static_cast<void>(window.drain_posted_work());
+    static_cast<void>(window.poll_frame_schedule(std::chrono::steady_clock::now()));
+    const std::vector<gf::LiveSurfacePresentation> presentations = window.take_live_surface_presentations();
+    for (const gf::LiveSurfacePresentation& item : presentations) {
+        surface = item.surface;
+        if (!surface)
+            continue;
+        const gf::LiveSurfaceFrame shown = (*surface).acquire_for_presentation(&window);
+        if (shown)
+            window.report_live_surface_shown(*surface, shown.generation());
+    }
+}
 // Waits for a frame newer than `after`; with `stirred`, moves the pointer meanwhile so that
 // even a still scene has a reason to publish.
 gf::LiveSurfaceFrame advance(gf::Window& window, std::shared_ptr<gf::LiveSurface>& surface,
@@ -128,12 +144,7 @@ gf::LiveSurfaceFrame advance(gf::Window& window, std::shared_ptr<gf::LiveSurface
     while (std::chrono::steady_clock::now() < deadline) {
         if (stirred)
             stir(window);
-        static_cast<void>(window.poll_frame_schedule(std::chrono::steady_clock::now()));
-        const std::vector<gf::LiveSurfacePresentation> presentations =
-            window.take_live_surface_presentations();
-        for (const gf::LiveSurfacePresentation& item : presentations) {
-            surface = item.surface;
-        }
+        turn(window, surface);
         // A resized surface shows its previous frame until the game publishes at the new
         // size; that carried frame is not the game's answer.
         if (surface && !(*surface).snapshot().carries_previous_frame) {
@@ -183,12 +194,7 @@ void run_ticks(gf::Window& window, std::shared_ptr<gf::LiveSurface>& surface, gf
     const std::chrono::steady_clock::time_point deadline =
         std::chrono::steady_clock::now() + std::chrono::seconds(12);
     while (std::chrono::steady_clock::now() < deadline) {
-        static_cast<void>(window.poll_frame_schedule(std::chrono::steady_clock::now()));
-        const std::vector<gf::LiveSurfacePresentation> presentations =
-            window.take_live_surface_presentations();
-        for (const gf::LiveSurfacePresentation& item : presentations) {
-            surface = item.surface;
-        }
+        turn(window, surface);
         if (ticks(view) >= target) {
             return;
         }
@@ -325,7 +331,7 @@ int main(const int argc, char** const argv) {
         if (game == "koikoi") {
             const gf::FrameTime deadline = gf::FrameClock::now() + std::chrono::seconds(8);
             while (window.next_wake().present() && gf::FrameClock::now() < deadline) {
-                static_cast<void>(window.poll_frame_schedule(gf::FrameClock::now()));
+                turn(window, surface);
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
             }
             require(window.next_wake().absent(), "Settled Koi-Koi stops its timer entirely");

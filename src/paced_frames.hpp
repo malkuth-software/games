@@ -98,6 +98,8 @@ public:
         if (core.surface == surface)
             return;
         core.surface = surface;
+        // Frames already in it were not drawn by this step.
+        core.seen = published(core);
         core.pacer.reset();
         if (!surface)
             return;
@@ -171,6 +173,9 @@ private:
         // The work timer is set to ask the pacer again at a pending plan's wake time,
         // not to run a step.
         bool awaiting = false;
+        // The paced surface's published generation the clock has accounted for: at the
+        // step's start, or when the surface was adopted.
+        std::uint64_t seen = 0;
     };
 
 private:
@@ -284,12 +289,14 @@ private:
     static void run(const std::shared_ptr<Core>& held, gf::FrameTime shown) {
         Core& core = *held;
         core.display_time = shown;
-        const std::shared_ptr<gf::LiveSurface> before_surface = core.surface;
-        const std::uint64_t before = published(core);
+        core.seen = published(core);
         core.tick.emit();
         if (!core.armed)
             return;
-        const bool drew = core.surface != before_surface || published(core) != before;
+        // Drew: a frame was published into the paced surface during the step. Adopting a
+        // surface (set_surface) is not drawing: a step that only adopted it waits on its
+        // own wake, not on a report for a frame shown before its pacer existed.
+        const bool drew = core.surface && published(core) != core.seen;
         if (drew) {
             // The pacer posts the next step once this frame is shown (armed again after
             // a wait); a view with no surface yet is stepped again at the next turn.
