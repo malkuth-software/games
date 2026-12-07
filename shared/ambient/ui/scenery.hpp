@@ -12,6 +12,7 @@
 #include "present.hpp"
 #include "settings.hpp"
 #include "sound_desk.hpp"
+#include "paced_frames.hpp"
 #include "suite.hpp"
 
 #include <cstdint>
@@ -55,6 +56,13 @@ class Scenery {
     // Polls background work (loading, rebuilding, a transition); true while any is
     // still pending, which keeps the view ticking even while paused.
     virtual bool poll(SceneContext& context) = 0;
+    // Arms `wake` (games::PacedFrames::Wake) when the background work poll() reports
+    // pending completes, so a view with nothing else to do rests instead of looking again
+    // on a timer. False for a scenery that cannot: the view then looks again on its own
+    // schedule.
+    virtual bool wake_when_done(games::PacedFrames::Wake) {
+        return false;
+    }
     // True once a picture can be drawn.
     [[nodiscard]] virtual bool ready() const = 0;
     // Why the scene could not be opened, or empty.

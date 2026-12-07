@@ -44,9 +44,24 @@ GameText::GameText(const std::filesystem::path& directory, const std::string& fa
     }
     gui_forms::TextMaskResult result = service_.create_font_bank(sources, fonts_);
     require_success(result);
-    result = service_.open_session(nullptr, session_);
+    result = service_.open_session(&wake_target_, session_);
     require_success(result);
     requests_ = std::make_unique<TextRequests>(*session_, fonts_);
+}
+void GameText::set_wake(PacedFrames::Wake wake) {
+    wake_target_.set(std::move(wake));
+}
+void GameText::WakeTarget::set(PacedFrames::Wake wake) {
+    const std::lock_guard<std::mutex> lock(mutex_);
+    wake_ = std::move(wake);
+}
+void GameText::WakeTarget::post_prepared_text_wake() noexcept {
+    PacedFrames::Wake wake;
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        wake = wake_;
+    }
+    wake();
 }
 void GameText::begin() {
     const gui_forms::TextMaskResult result = (*requests_).poll();

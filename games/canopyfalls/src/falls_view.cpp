@@ -133,6 +133,7 @@ void bake(const gui_forms::CancellationFlag& cancel, void* context) {
         baking.failed.store(true);
     }
     baking.done.store(true);
+    baking.completion.complete();
 }
 
 } // namespace
@@ -220,6 +221,7 @@ void FallsScenery::start_bake() {
     }
     (*falls_).begin_size(baking_size_.width, baking_size_.height, samples);
     baking_.done.store(false);
+    baking_.completion.reset();
     baking_.failed.store(false);
     try {
         baker_ = std::make_unique<gui_forms::Worker>(&bake, &baking_);
@@ -227,6 +229,13 @@ void FallsScenery::start_bake() {
     } catch (...) {
         baker_.reset();
     }
+}
+
+// The bake under way arms the view's clock when it is done.
+bool FallsScenery::wake_when_done(games::PacedFrames::Wake wake) {
+    if (baker_)
+        baking_.completion.wake_when_done(std::move(wake));
+    return true;
 }
 
 bool FallsScenery::poll(ambient::SceneContext& context) {

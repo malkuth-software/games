@@ -495,6 +495,9 @@ void AtomProbeView::tick() {
     if (!game_text_) {
         game_text_ = std::make_unique<games::GameText>(
             std::filesystem::path(games::asset_directory()) / "fonts", "BarlowCondensed");
+        // Masks it finishes arm the clock: a frame waiting on text is drawn then.
+        if (timer_)
+            (*game_text_).set_wake((*timer_).wake());
     }
     if (!rendering_pending_) {
         // The camera moves only between published frames. Label sizes follow the camera, so a

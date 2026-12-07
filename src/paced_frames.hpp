@@ -9,8 +9,13 @@
 // The view's tick() handler is its step. A step that publishes a frame is followed by
 // the next once that frame is shown. A step that publishes nothing (the view is waiting
 // for a board being dealt, an animation's next phase, a pause before leaving) asks for
-// its own wake after interval(): that is the view's own work completing, not a frame
-// clock. stop() rests the clock; start() arms it again (input, a command, a resize).
+// its own wake after interval(): that is for a view that animates on purpose slower
+// than the display (its own cadence), never for waiting. A view waiting on work of its
+// own (a board being dealt, a level or scene being made, text being prepared) rests
+// with stop() and is armed when that work completes: the work calls wake() from its
+// thread, which posts start() to the window's thread (games::BackgroundResult does it
+// for a std::async job). stop() rests the clock; start() arms it again (input, a
+// command, a resize, completed work).
 //
 // Drop-in for the part of gui_forms::Timer the views use: tick(), start(), start_at(),
 // stop(), enabled(), interval() and set_interval(). set_interval() names the wait for a
@@ -51,6 +56,38 @@ public:
         return (*core_).tick;
     }
 
+private:
+    struct Core;
+
+public:
+    // The view's own work completed: arms the clock on the window's thread. Any thread
+    // may call it, after the work's result is visible to the UI thread; calls after the
+    // clock or its window are gone do nothing. An empty wake (from a clock not attached
+    // to a window) does nothing.
+    class Wake final {
+    public:
+        Wake() = default;
+        void operator()() const noexcept {
+            if (dispatcher_.state() != gf::WindowDispatcherState::accepting)
+                return;
+            try {
+                static_cast<void>(dispatcher_.begin_invoke(StartStep{core_}));
+            } catch (...) {
+                // The window is closing: nothing is left to wake.
+            }
+        }
+
+    private:
+        friend class PacedFrames;
+        Wake(std::weak_ptr<Core> core, gf::WindowDispatcher dispatcher)
+            : core_(std::move(core)), dispatcher_(std::move(dispatcher)) {}
+        std::weak_ptr<Core> core_;
+        gf::WindowDispatcher dispatcher_;
+    };
+    [[nodiscard]] Wake wake() const {
+        return Wake(core_, (*core_).dispatcher);
+    }
+
     // The surface the view publishes into; call it whenever the view may have made or
     // replaced it (at the start of its step is enough). Frames are paced from then on.
     void set_surface(const std::shared_ptr<gf::LiveSurface>& surface) {
@@ -70,16 +107,7 @@ public:
     // Arms the clock: the next step runs at the window's next turn, or once the frame
     // waiting for the window is shown.
     void start() {
-        Core& core = *core_;
-        const bool was_armed = core.armed;
-        core.armed = true;
-        if (core.pacer) {
-            (*core.pacer).arm();
-            return;
-        }
-        // No surface yet: the view's first step makes it.
-        if (!was_armed || !core.posted)
-            post(core_);
+        arm(core_);
     }
     // Arms the clock with its first step no sooner than `first`.
     void start_at(gf::FrameTime first) {
@@ -135,6 +163,31 @@ private:
         gf::FrameTime display_time{};
         bool armed = false;
         bool posted = false;
+    };
+
+private:
+    static void arm(const std::shared_ptr<Core>& held) {
+        Core& core = *held;
+        const bool was_armed = core.armed;
+        core.armed = true;
+        if (core.work && (*core.work).enabled())
+            (*core.work).stop();
+        if (core.pacer) {
+            (*core.pacer).arm();
+            return;
+        }
+        // No surface yet: the view's first step makes it.
+        if (!was_armed || !core.posted)
+            post(held);
+    }
+    // A wake's post, on the window's thread.
+    struct StartStep {
+        std::weak_ptr<Core> core;
+        void operator()() const {
+            const std::shared_ptr<Core> held = core.lock();
+            if (held)
+                arm(held);
+        }
     };
 
     // The pacer's post: a frame is due when the pacer says so.

@@ -214,7 +214,7 @@ void ZenView::on_paint(gf::Painter& painter, gf::Rect) {
 void ZenView::start_new_site(const std::string& company, std::uint32_t seed) {
     store_current();
     last_company_ = company.empty() ? std::string("Pebble & Sons") : company;
-    pending_ = std::async(std::launch::async, make_site, seed, last_company_, 0.0);
+    pending_ = games::BackgroundResult<std::unique_ptr<Run>>(make_site, seed, last_company_, 0.0);
     pending_new_ = true;
     play("zc_reset", .8f);
     panel_ = Panel::none;
@@ -224,14 +224,18 @@ void ZenView::start_over() {
     if (!run_ || pending_.valid()) {
         return;
     }
-    pending_ = std::async(std::launch::async, make_site, (*run_).seed(), (*run_).company(), (*run_).best_height());
+    pending_ = games::BackgroundResult<std::unique_ptr<Run>>(make_site, (*run_).seed(), (*run_).company(),
+                                                             (*run_).best_height());
     pending_new_ = false;
     run_.reset();
     play("zc_reset", .8f);
 }
 
 void ZenView::adopt_pending() {
-    if (!pending_.valid() || pending_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+    if (!pending_.ready()) {
+        // The site's completion arms the clock: no step looks for it on a timer.
+        if (pending_.valid() && timer_)
+            pending_.wake_when_ready((*timer_).wake());
         return;
     }
     run_ = pending_.get();
@@ -724,7 +728,8 @@ void ZenView::tick() {
     const bool shown = visible.read();
     // the brook keeps flowing at a gentle rate when nothing else moves
     since_render_ += dt;
-    const bool busy = pending_.valid() || (run_ && (!(*run_).quiet() || (*run_).busy()));
+    // A site being made is not motion: its completion arms the clock (adopt_pending).
+    const bool busy = run_ && (!(*run_).quiet() || (*run_).busy());
     const double interval = busy || want_render_ ? 0.0 : 0.1;
     const std::chrono::milliseconds pace(hidden || !shown || !cab_front_ ? 500 : (active ? 16 : 100));
     if (timer_ && (*timer_).interval() != pace) {

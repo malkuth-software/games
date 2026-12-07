@@ -11,6 +11,7 @@
 #include "gui_forms/basic_controls.hpp"
 #include "gui_forms/live_surface.hpp"
 #include "gui_forms/timer.hpp"
+#include "background_result.hpp"
 #include "paced_frames.hpp"
 #include "gui_forms/events/key_events/key_events.hpp"
 
@@ -71,7 +72,8 @@ private:
     Level lvl_;
     Meadow m_;
     std::vector<Meadow> undo_;
-    std::future<Level> pending_;
+    // The next meadow, made in the background; its completion arms the clock.
+    games::BackgroundResult<Level> pending_;
     bool hinted_ = false;
     int hint_ = -1;
     Phase phase_ = Phase::loading;

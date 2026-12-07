@@ -106,22 +106,30 @@ private:
     std::string message_;
     double message_t_ = 99;
 
-    // hints and fresh gardens come from worker threads; the next garden grows while this one is played
+    // hints and fresh gardens come from worker threads; the next garden grows while this one is played.
+    // A worker arms the clock when it is done (`wake`, set before its thread starts; empty for one
+    // started before the view had a clock), so the view never looks for its result on a timer.
     struct Worker {
         std::thread th;
         std::atomic<bool> done{false};
+        games::PacedFrames::Wake wake;
         CancellationSource cancellation;
         std::mutex m;
         SolveResult solve;
         LevelEntry level;
         int tier = 0;
+        bool wakes = false;
     };
+    // The clock's wake for a worker about to start (empty before the view has a clock).
+    [[nodiscard]] games::PacedFrames::Wake worker_wake() const;
     std::unique_ptr<Worker> hint_, gen_;
     std::vector<std::unique_ptr<Worker>> retired_;  // generators told to stop, joined once finished
     // the field round the garden grows on its own worker when the season changes
     struct FieldWorker {
         std::thread th;
         std::atomic<bool> done{false};
+        games::PacedFrames::Wake wake;
+        bool wakes = false;
         std::atomic<bool> cancel{false};
         Season season = Season::spring;
         std::shared_ptr<const FieldArt> art;

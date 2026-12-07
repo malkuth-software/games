@@ -11,6 +11,7 @@
 // being drawn and the hover while it rests.
 #include "suite.hpp"
 
+#include "background_result.hpp"
 #include "generator.hpp"
 #include "picture.hpp"
 #include "r3d.hpp"
@@ -83,8 +84,10 @@ private:
     void end_trace();
     void key_down(gf::KeyEventArgs& event);
     enum class Panel { none, scores, name, help };
+    // A board dealt in the background; a cube waiting on it rests, and its completion
+    // arms the clock (BackgroundResult::wake_when_ready).
     struct Job {
-        std::future<Puzzle> board;
+        games::BackgroundResult<Puzzle> board;
         std::shared_ptr<std::atomic<bool>> cancel;
         int level = 0;
     };

@@ -374,7 +374,12 @@ void SceneView::tick() {
     finish(work);
     if (!timer_)
         return;
-    if (pending) {
+    if (pending && !moving && !render_dirty_ && !sound_.needs_tick() &&
+        (*scenery_).wake_when_done((*timer_).wake())) {
+        // Only background work is under way (a scene loading, a layer baking): rest until
+        // it completes, which arms the clock. Nothing looks for it on a timer.
+        (*timer_).stop();
+    } else if (pending) {
         (*timer_).set_interval(std::chrono::milliseconds(30));
     } else if (moving && occluded) {
         // Not on screen: draw nothing, and look again four times a second.
