@@ -143,6 +143,11 @@ class SuiteButton : public gf::Button {
     // button.gloss:checked is gold whatever the tone).
     [[nodiscard]] gf::AnatomyStateSet anatomy_states() const override;
     void on_paint(gf::Painter& painter, gf::Rect damage) override;
+    // Whether assistive technology sees the button: a capsule command placed with no extent
+    // while the pill moves (it is visible so that the motion changes no visibility) is kept
+    // out of the accessibility tree until the pill reaches it.
+    void set_semantics_shown(bool shown);
+    [[nodiscard]] gf::SemanticDescriptor semantic_descriptor() const override;
 
   private:
     // Sets the classes the theme styles the button by: gloss, the tone, and
@@ -150,7 +155,7 @@ class SuiteButton : public gf::Button {
     void restyle();
     GlossTone tone_;
     Glyph glyph_ = Glyph::none;
-    bool crossed_ = false, checked_ = false;
+    bool crossed_ = false, checked_ = false, semantics_shown_ = true;
     double radius_ = 4;
     SwitchLook look_ = SwitchLook::none;
     std::string on_name_, off_name_;

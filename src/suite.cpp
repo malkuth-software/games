@@ -186,6 +186,20 @@ gf::PartMark glyph_mark(Glyph glyph, bool crossed) {
     return gf::PartMark::none;
 }
 void paint_entry_emblem(gf::Painter& p,gf::Rect r,Entry entry) { game_descriptor(entry).cover(p,r); }
+void SuiteButton::set_semantics_shown(bool shown) {
+    if (semantics_shown_ == shown)
+        return;
+    semantics_shown_ = shown;
+    invalidate(gf::Dirty::semantics | gf::Dirty::accessibility);
+}
+
+gf::SemanticDescriptor SuiteButton::semantic_descriptor() const {
+    gf::SemanticDescriptor descriptor = gf::Button::semantic_descriptor();
+    if (!semantics_shown_)
+        descriptor.exposed = false;
+    return descriptor;
+}
+
 SuiteButton::SuiteButton(gf::StableId id, std::string text, GlossTone tone)
     : Button(std::move(id), std::move(text)), tone_(tone) {
     use_mnemonic = false;

@@ -3663,10 +3663,78 @@ void PuzzleView::pointer_move(gf::MouseEventArgs& e) {
     return;
 }
 
+PuzzleView::ShownState PuzzleView::shown_state() const {
+    ShownState shown;
+    shown.state = game.state;
+    shown.message = game.message;
+    shown.drag = drag_;
+    shown.selection = selection_;
+    shown.rotation = rotation_;
+    shown.palette = palette_;
+    shown.gem_pick = gem_pick_;
+    shown.gem_hint = gem_hint_;
+    shown.gem_hint_to = gem_hint_to_;
+    shown.frozen_nudge = frozen_nudge_;
+    shown.flip = flip_;
+    shown.cat_carried = cat_carried_;
+    shown.lifted = lifted_;
+    shown.tray_turn = tray_turn_;
+    shown.drag_subject = drag_subject_;
+    shown.guess = guess_;
+    shown.piece_rotation = piece_rotation_;
+    shown.piece_flip = piece_flip_;
+    return shown;
+}
+
+namespace {
+
+bool same_points(const std::vector<Point2>& left, const std::vector<Point2>& right) {
+    if (left.size() != right.size())
+        return false;
+    for (std::size_t i = 0; i < left.size(); ++i)
+        if (left[i].x != right[i].x || left[i].y != right[i].y)
+            return false;
+    return true;
+}
+
+bool same_edges(const std::vector<Edge>& left, const std::vector<Edge>& right) {
+    if (left.size() != right.size())
+        return false;
+    for (std::size_t i = 0; i < left.size(); ++i)
+        if (left[i].a != right[i].a || left[i].b != right[i].b)
+            return false;
+    return true;
+}
+
+bool same_state(const PuzzleState& left, const PuzzleState& right) {
+    return left.grid == right.grid && left.secret == right.secret && left.marks == right.marks &&
+           left.aux == right.aux && same_points(left.nodes, right.nodes) &&
+           same_points(left.embedding, right.embedding) && same_edges(left.edges, right.edges) &&
+           left.paths == right.paths && left.solution_paths == right.solution_paths &&
+           left.seed == right.seed && left.random_state == right.random_state &&
+           left.moves == right.moves && left.score == right.score && left.stage == right.stage &&
+           left.progress == right.progress && left.over == right.over && left.won == right.won;
+}
+
+} // namespace
+
+bool PuzzleView::same_shown(const ShownState& left, const ShownState& right) {
+    return same_state(left.state, right.state) && left.message == right.message &&
+           left.drag == right.drag && left.selection == right.selection &&
+           left.rotation == right.rotation && left.palette == right.palette &&
+           left.gem_pick == right.gem_pick && left.gem_hint == right.gem_hint &&
+           left.gem_hint_to == right.gem_hint_to && left.frozen_nudge == right.frozen_nudge &&
+           left.flip == right.flip && left.cat_carried == right.cat_carried &&
+           left.lifted == right.lifted && left.tray_turn == right.tray_turn &&
+           left.drag_subject == right.drag_subject && left.guess == right.guess &&
+           left.piece_rotation == right.piece_rotation && left.piece_flip == right.piece_flip;
+}
+
 void PuzzleView::pointer_down(gf::MouseEventArgs& e) {
     const gf::Point local_position = e.location;
     if (panel_)
         return;
+    const ShownState before = shown_state();
     int cell = hit(local_position);
     if (attached_window())
         static_cast<void>((*attached_window()).request_focus(shared_from_this()));
@@ -3831,12 +3899,11 @@ void PuzzleView::pointer_down(gf::MouseEventArgs& e) {
         if (cell >= 37 && cell < 44)
             palette_ = cell - 36;
     }
-    // Only a press that hit something (a cell, the cat, the solve frame) or holds a drag
-    // changes what the view shows. A press on the background republishes nothing: the
-    // whole surface published again repainted every control the window draws above it.
-    const bool touched = cell >= 0 || drag_ >= 0 || cat_carried_ || drag_subject_ != DragSubject::none ||
-                         (game.kind == PuzzleKind::solve && in_rect(board_, local_position));
-    if (touched)
+    // Only a press that changed what the view shows republishes it, decided by comparing
+    // the shown state before and after rather than by each branch: a press on the
+    // background changes nothing and publishes nothing (the whole surface published again
+    // repainted every control the window draws above it).
+    if (!same_shown(before, shown_state()))
         invalidate_scene();
     e.handled = true;
 }

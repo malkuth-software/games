@@ -83,8 +83,10 @@ void CommandCapsule::set_game(std::string title, std::vector<GameCommand> comman
         }
         commands_ = std::move(commands);
         if (relabelled) {
+            // A new label changes the slots and the capsule's placement (its size): a
+            // layout, which its shell takes as an arrange (the capsule is a boundary).
             layout_slots();
-            invalidate(gf::Dirty::arrange | gf::Dirty::paint);
+            invalidate(gf::Dirty::layout | gf::Dirty::paint);
         }
         return;
     }
@@ -229,6 +231,7 @@ void CommandCapsule::arrange(gf::Rect bounds) {
         if ((*s.button).visible.read() != shown)
             (*s.button).visible = shown;
         set_child_layout(s.button, inside ? s.rect : gf::Rect{s.rect.x, s.rect.y, 0, 0});
+        (*s.button).set_semantics_shown(inside);
     }
 }
 bool CommandCapsule::hit_test_local(gf::Point local) const {

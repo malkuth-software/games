@@ -294,6 +294,21 @@ class PuzzleView final : public gf::Control, public CommandSource {
     gf::FrameTime animation_start_{}, clock_start_{};
     double animation_duration_ = 0;
     std::array<int, 4> guess_{};
+    // What a press can change of what the view shows: pointer_down republishes the scene
+    // only when this differs after the press, so no branch has to remember to say so.
+    struct ShownState {
+        PuzzleState state;
+        std::string message;
+        int drag = -1, selection = 0, rotation = 0, palette = 1, gem_pick = -1, gem_hint = -1,
+            gem_hint_to = -1, frozen_nudge = -1;
+        bool flip = false, cat_carried = false, lifted = false, tray_turn = false;
+        DragSubject drag_subject = DragSubject::none;
+        std::array<int, 4> guess{};
+        std::array<int, 12> piece_rotation{};
+        std::array<bool, 12> piece_flip{};
+    };
+    [[nodiscard]] ShownState shown_state() const;
+    [[nodiscard]] static bool same_shown(const ShownState& left, const ShownState& right);
     std::array<int, 96> before_swap_{};
     std::vector<gf::Rect> cells_;
     std::array<gf::Rect, 21> clues_{};
