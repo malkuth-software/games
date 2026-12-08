@@ -243,10 +243,12 @@ void CommandCapsule::arrange(gf::Rect bounds) {
         // Every button stays visible: a change of visibility is a layout input, so showing
         // the folded commands as the pill opens would measure each of them (in a second
         // pass of the end that starts the motion). A slot the pill does not reach is placed
-        // with no extent, out of the tab order and of accessibility; all three are written
-        // only on a change, so a settled capsule leaves its buttons untouched between a
-        // press and its release.
-        set_child_layout(s.button, inside ? s.rect : gf::Rect{s.rect.x, s.rect.y, 0, 0});
+        // with no extent at the pill's inner corner, inside the capsule's bounds: at its own
+        // slot it would lie outside the folded capsule, and a visible child there is
+        // overflow the window fits (moving the capsule, Back with it). It is out of the
+        // tab order and of accessibility; all three are written only on a change, so a
+        // settled capsule leaves its buttons untouched between a press and its release.
+        set_child_layout(s.button, inside ? s.rect : gf::Rect{kMargin + kPad, kMargin + kPad, 0, 0});
         if ((*s.button).tab_stop.read() != inside)
             (*s.button).tab_stop = inside;
         (*s.button).set_semantics_shown(inside);
