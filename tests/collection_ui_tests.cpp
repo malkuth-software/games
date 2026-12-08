@@ -362,13 +362,15 @@ int main() {
         {
             // Retained mode: between its ends the capsule's opening lays out the capsule alone,
             // never the shell or the game below it (the class: an animation laying out the
-            // table every frame). Only the ends lay the shell out again.
+            // table every frame). Only the ends place the capsule again.
             CommandCapsule& pill = *std::static_pointer_cast<CommandCapsule>(capsule);
             pill.fold();
             (*collection).invalidate(gf::Dirty::layout);
             window.perform_layout();
+            // An end places the capsule again: the shell's arrange (the app's tick), no measure
+            // of the shell.
             assert(pill.step(.02, true, false) == CommandCapsule::Step::end);
-            (*collection).invalidate(gf::Dirty::layout);
+            (*collection).invalidate(gf::Dirty::arrange);
             window.perform_layout();
             for (int frame = 0; frame < 3; ++frame) {
                 const gf::MetricsSnapshot before = window.metrics_snapshot();
