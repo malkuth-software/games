@@ -396,6 +396,31 @@ int main() {
                 }
             }
             assert(painted_only > 0);
+            // The motion settles open: every slot the open pill holds is placed, the shell's
+            // settings switch (the last slot) included (the class: a command missing on a
+            // game's first open and shown on its reopen, as the opened capsule kept its
+            // slot and was never arranged at rest).
+            CommandCapsule::Step settled = CommandCapsule::Step::frame;
+            for (int frame = 0; frame < 400 && settled != CommandCapsule::Step::end; ++frame) {
+                settled = pill.step(.02, true, false);
+                if (settled == CommandCapsule::Step::frame) {
+                    pill.invalidate(pill.frame_marks());
+                    window.perform_layout();
+                }
+            }
+            assert(settled == CommandCapsule::Step::end && pill.open());
+            (*collection).place_capsule();
+            window.perform_layout();
+            int placed = 0;
+            for (const std::shared_ptr<gf::Control>& part : pill.children()) {
+                if (!std::dynamic_pointer_cast<SuiteButton>(part))
+                    continue;
+                const gf::Rect at = (*part).arranged_bounds();
+                assert(at.width > 0 && at.height > 0);
+                placed = placed + 1;
+            }
+            assert(placed > 0 && button(*capsule, "capsule.settings"));
+            assert((*button(*capsule, "capsule.settings")).arranged_bounds().width > 0);
             pill.fold();
             (*collection).invalidate(gf::Dirty::layout);
             window.perform_layout();

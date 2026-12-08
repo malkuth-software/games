@@ -449,6 +449,11 @@ void Collection::arrange(gf::Rect b) {
 // window's pointer release regions, in window units, declared again at every layout. Over
 // one, a game's confined pointer is suspended and the ordinary pointer clicks it.
 void Collection::place_capsule() {
+    // The capsule lays its slots out at rest, whether or not its slot changes: the opened
+    // capsule keeps the envelope it moved in, so its slot is the same and would not arrange
+    // it, leaving the slots the last frame had not reached (settings, last of all) with no
+    // extent until the game was opened again.
+    (*capsule_).invalidate(gf::Dirty::arrange | gf::Dirty::paint | gf::Dirty::hit_test);
     const gf::Rect b = client_rectangle();
     if (shelf_open_ || railed(active_)) {
         invalidate(gf::Dirty::arrange);
