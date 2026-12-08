@@ -31,6 +31,11 @@ class Collection final : public gf::Control, public HelpHost {
     static constexpr bool initialize_tree_after_construction = true;
     void initialize_control_tree();
     void arrange(gf::Rect bounds) override;
+    // Places the capsule again at an end of its motion (the tick calls it): in a game
+    // without a rail only the capsule's slot and the release regions change, so nothing
+    // else is laid out; a rail follows the capsule's height, so a railed game (or the
+    // shelf) lays the shell out.
+    void place_capsule();
     // A layout boundary: the shell places every child from its own arrange (the game views
     // whole, the capsule at its placement), never from a child's measure, so a child's
     // measure change lays out that child, not the table.
