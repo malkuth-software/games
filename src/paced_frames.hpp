@@ -21,8 +21,11 @@
 // command, a resize, completed work).
 //
 // Drop-in for the part of gui_forms::Timer the views use: tick(), start(), start_at(),
-// stop(), enabled(), interval() and set_interval(). set_interval() names the wait for a
-// step that drew nothing; frames themselves follow the pacer.
+// stop(), enabled(), interval() and set_interval(). The interval is the view's cadence,
+// as a timer's was: frames at least that far apart in display time, on the refresh
+// nearest to each due time (gui_forms::LiveSurfacePacer::set_frame_interval), and the
+// wait for a step that drew nothing. A view that set 66 ms draws 15 frames a second on
+// any display; frames still come only when the pacer allows them.
 #include "gui_forms/control.hpp"
 #include "gui_forms/event.hpp"
 #include "gui_forms/live_surface.hpp"
@@ -104,6 +107,7 @@ public:
         if (!surface)
             return;
         core.pacer = std::make_unique<gf::LiveSurfacePacer>(surface);
+        (*core.pacer).set_frame_interval(core.wait);
         (*core.pacer).connect_ready(core.dispatcher, FrameStep{core_});
         if (!core.armed)
             (*core.pacer).idle();
@@ -146,12 +150,16 @@ public:
     [[nodiscard]] bool enabled() const noexcept {
         return (*core_).armed;
     }
-    // How long a step that drew nothing waits before the next.
+    // The view's cadence: the least time between its frames, and how long a step that
+    // drew nothing waits before the next.
     [[nodiscard]] std::chrono::milliseconds interval() const noexcept {
         return (*core_).wait;
     }
     void set_interval(std::chrono::milliseconds wait) {
-        (*core_).wait = wait;
+        Core& core = *core_;
+        core.wait = wait;
+        if (core.pacer)
+            (*core.pacer).set_frame_interval(wait);
     }
     // The display time the current step's frame is shown at (the pacer's frame time).
     [[nodiscard]] gf::FrameTime display_time() const noexcept {

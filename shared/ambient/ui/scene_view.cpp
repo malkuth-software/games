@@ -385,8 +385,9 @@ void SceneView::tick() {
     } else if (pending) {
         (*timer_).set_interval(std::chrono::milliseconds(30));
     } else if (moving) {
-        // Frames follow the surface's pacer: one per frame the window shows; none while
-        // the window is covered or hidden.
+        // Frames at the governor's rate (its budget against what a frame costs), on the
+        // surface's pacer: none while the window is covered or hidden.
+        (*timer_).set_interval(std::chrono::milliseconds(std::lround(1000.0 / std::max(1.0, rates().frames))));
         if (!(*timer_).enabled())
             (*timer_).start();
     } else if (render_dirty_) {
