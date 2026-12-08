@@ -332,7 +332,10 @@ void SceneView::tick() {
     }
     (*scenery_).sound(moving, work);
     sound_.tick(elapsed);
-    if (!occluded && (render_dirty_ || moving)) {
+    // Drawn while occluded too: the frame waits for the window, and the pacer posts the
+    // next step when the window shows it again, so the scene rests while covered and
+    // resumes on the uncovering with no wake of its own.
+    if (render_dirty_ || moving) {
         // The governor is charged for the whole frame: drawing, enlarging and
         // publishing, less what the scenery charged separately (foliage, say).
         render_dirty_ = false;
@@ -381,11 +384,9 @@ void SceneView::tick() {
         (*timer_).stop();
     } else if (pending) {
         (*timer_).set_interval(std::chrono::milliseconds(30));
-    } else if (moving && occluded) {
-        // Not on screen: draw nothing, and look again four times a second.
-        (*timer_).set_interval(std::chrono::milliseconds(250));
     } else if (moving) {
-        // Frames follow the surface's pacer: one per frame the window shows.
+        // Frames follow the surface's pacer: one per frame the window shows; none while
+        // the window is covered or hidden.
         if (!(*timer_).enabled())
             (*timer_).start();
     } else if (render_dirty_) {

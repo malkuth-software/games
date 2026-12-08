@@ -64,6 +64,10 @@ public:
         subscription_ = (*clock_).tick().subscribe(*this, gf::Delegate<>::bind<PlayProbe, &PlayProbe::step>(*this));
         (*clock_).set_interval(std::chrono::milliseconds(50));
         (*clock_).start();
+        gf::Window* const window = attached_window();
+        if (window != nullptr)
+            active_subscription_ = (*window).active_changed().subscribe(
+                *this, gf::Delegate<bool>::bind<PlayProbe, &PlayProbe::on_window_active>(*this));
     }
     void on_detaching_from_window(gf::SurfaceRoot&) noexcept override {
         if (clock_)
@@ -89,8 +93,14 @@ public:
 
     [[nodiscard]] bool playing() const noexcept { return playing_; }
     [[nodiscard]] int play_frames() const noexcept { return play_frames_; }
+    // The window activity edges the view was told of, in order.
+    [[nodiscard]] const std::vector<bool>& activity() const noexcept { return activity_; }
 
 private:
+    void on_window_active(bool active) {
+        activity_.push_back(active);
+        (*clock_).start();
+    }
     void step() {
         (*clock_).set_surface(surface_);
         const gf::FrameTime now = (*clock_).display_time();
@@ -183,6 +193,8 @@ private:
     ProbeOptions options_;
     std::unique_ptr<games::PacedFrames> clock_;
     gf::SubscriptionToken subscription_;
+    gf::SubscriptionToken active_subscription_;
+    std::vector<bool> activity_;
     std::shared_ptr<gf::LiveSurface> surface_;
     std::thread worker_;
     std::atomic<bool> work_done_{false};
@@ -278,6 +290,38 @@ void rests_unreported_and_resumes_on_report(const std::string& name, ProbeOption
                                                  " frames in 4 s; wanted 20");
 }
 
+// Deactivated and covered, then reactivated and uncovered, with no input: the view is
+// told of both activity edges, rests while the window cannot show its frames, and
+// resumes at full rate once the window shows them again (the owner's alt-tab away and
+// back without a click).
+void resumes_after_reactivation_without_input() {
+    const std::shared_ptr<PlayProbe> view =
+        make_probe("reactivated", ProbeOptions{.start_in_play = true, .waits_on_work = false});
+    gf::Window window(view, {320, 200});
+    window.set_active(true);
+    window.perform_layout();
+    pump_until_frames(window, *view, Presenter::reports, 10);
+    require((*view).play_frames() >= 10, "reactivation: the view plays before the switch");
+    window.set_active(false);
+    window.set_occluded(true, gf::FrameClock::now());
+    pump_for(window, Presenter::reports, std::chrono::milliseconds(200));
+    const int covered = (*view).play_frames();
+    pump_for(window, Presenter::reports, std::chrono::milliseconds(300));
+    require((*view).play_frames() == covered,
+            "reactivation: a covered window's view rests; it published " +
+                std::to_string((*view).play_frames() - covered) + " frames");
+    window.set_occluded(false, gf::FrameClock::now());
+    window.set_active(true);
+    const int wanted = covered + 20;
+    pump_until_frames(window, *view, Presenter::reports, wanted);
+    require((*view).play_frames() >= wanted, "reactivation: uncovered without input, the view published " +
+                                                 std::to_string((*view).play_frames() - covered) +
+                                                 " frames in 4 s; wanted 20");
+    const std::vector<bool> edges = (*view).activity();
+    require(edges.size() >= 2 && !edges[edges.size() - 2] && edges.back(),
+            "reactivation: the view was told the window went inactive and active again");
+}
+
 }  // namespace
 
 int main() {
@@ -296,6 +340,7 @@ int main() {
             enters_play_and_keeps_publishing(item.name, item.options);
             rests_unreported_and_resumes_on_report(item.name, item.options);
         }
+        resumes_after_reactivation_without_input();
         std::cout << "paced frames: every view entered play without input, kept publishing on reports, "
                      "rested without them and resumed\n";
         return 0;
