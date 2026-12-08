@@ -102,7 +102,11 @@ class Collection final : public gf::Control, public HelpHost {
     // capsule is made, released in ~Collection; the capsule copies its number.
     CapsuleTitleFamily title_family_;
     static void write_remark(void* context, std::string& remark);
-    void declare_release_regions(gf::Rect capsule, gf::Rect help_link);
+    // `origin` is the shell's window position, read where its layout is current (arrange).
+    void declare_release_regions(gf::Point origin, gf::Rect capsule, gf::Rect help_link);
+    // The shell's window position at its last arrange: place_capsule reads no window
+    // geometry while it writes, which would lay out the window before the write ends.
+    gf::Point release_origin_{};
     SettingsObservation masters_{};
     bool music_shown_ = true, sound_shown_ = true, reduced_shown_ = false;
     ModuleContext modules_;
