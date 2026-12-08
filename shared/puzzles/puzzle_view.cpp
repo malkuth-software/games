@@ -84,8 +84,10 @@ void PuzzleView::refresh_scene() {
     if (surface_ && !panel_)
         present_framebuffer(client_rectangle());
 }
-void PuzzleView::invalidate_static_scene() {
-    static_pixels_dirty_ = true;
+void PuzzleView::invalidate_static_scene(gf::Rect area) {
+    // Only `area` of the still scene changed: the next frame paints it again there and
+    // publishes that much, not the whole surface.
+    static_dirty_area_ = static_dirty_area_.empty() ? area : gf::Rect::united(static_dirty_area_, area);
     if (!surface_) {
         (*scene_parts_[0]).invalidate(untangle_board_damage());
         (*scene_parts_[2]).invalidate(gf::Dirty::paint);
@@ -164,8 +166,13 @@ void PuzzleView::present_framebuffer_areas(std::vector<gf::Rect> areas) {
     gf::PaintFramebuffer& target = *framebuffer_;
     const gf::Rect bounds = client_rectangle();
     const bool rebuild = static_pixels_dirty_ || static_pixels_.empty();
+    // A changed part of the still scene is painted again with the frame's areas (and
+    // published with them); the rest of the still scene is kept.
+    const bool restill = !rebuild && !static_dirty_area_.empty();
     if (rebuild)
         areas = {bounds};
+    else if (restill)
+        areas.push_back(static_dirty_area_);
     // Whole device pixels, inside the view; areas that touch become one.
     const int width = static_cast<int>(target.width()), height = static_cast<int>(target.height());
     std::vector<render::Rect> pixels_areas;
@@ -200,7 +207,7 @@ void PuzzleView::present_framebuffer_areas(std::vector<gf::Rect> areas) {
         all = all.united(r);
     // Gems with nothing over them go straight into the window's buffer: the still board put
     // back, the gems laid over it. Frames with effects take the painter.
-    if (game.kind == PuzzleKind::gems && !rebuild && surface_whole_ && effects_.empty() &&
+    if (game.kind == PuzzleKind::gems && !rebuild && !restill && surface_whole_ && effects_.empty() &&
         callout_life_ <= 0 && shake_ <= 0) {
         present_gems(all);
         return;
@@ -225,6 +232,24 @@ void PuzzleView::present_framebuffer_areas(std::vector<gf::Rect> areas) {
             target.end();
             static_pixels_.assign(pixels.begin(), pixels.end());
             static_pixels_dirty_ = false;
+            static_dirty_area_ = {};
+            if (!target.begin(frame_images_, damage)) {
+                framebuffer_painting_ = false;
+                return;
+            }
+        } else if (restill) {
+            // The still scene painted again inside this area only, and kept there.
+            painter.fill_rect(bounds, gf::Color::rgba(112, 126, 133));
+            if (game.kind == PuzzleKind::gems)
+                paint_gems(painter, 0);
+            else
+                paint_untangle(painter, 0);
+            target.end();
+            for (int y = r.y0; y < r.y1; ++y) {
+                const std::size_t offset = static_cast<std::size_t>(y) * target.row_bytes() + r.x0 * 4U;
+                std::memcpy(static_pixels_.data() + offset, pixels.data() + offset,
+                            static_cast<std::size_t>(r.x1 - r.x0) * 4U);
+            }
             if (!target.begin(frame_images_, damage)) {
                 framebuffer_painting_ = false;
                 return;
@@ -248,6 +273,8 @@ void PuzzleView::present_framebuffer_areas(std::vector<gf::Rect> areas) {
         paint_area_ = {};
         target.end();
     }
+    if (restill)
+        static_dirty_area_ = {};
     // A lease that keeps the last published frame needs only what changed copied into it
     // (and whatever an earlier refused lease left out); a new or resized surface takes the
     // whole frame. The surface shares the framebuffer's byte order; alpha is forced opaque
@@ -337,7 +364,7 @@ void PuzzleView::present_gem_changes() {
     const gf::Rect damage{all.x0 / device, all.y0 / device, (all.x1 - all.x0) / device, (all.y1 - all.y0) / device};
     // Only straight into the window's buffer, over the frame before it; otherwise (an effect,
     // a frame still owed, the painter's last) the whole changed box as before.
-    if (framebuffer_painting_ || panel_ || !prepare_framebuffer() || static_pixels_dirty_ || static_pixels_.empty() ||
+    if (framebuffer_painting_ || panel_ || !prepare_framebuffer() || static_pixels_dirty_ || !static_dirty_area_.empty() || static_pixels_.empty() ||
         !surface_whole_ || !gems_direct_ || !effects_.empty() || callout_life_ > 0 || shake_ > 0 ||
         unpublished_[2] > unpublished_[0]) {
         invalidate_animation(damage);
@@ -3427,8 +3454,9 @@ void PuzzleView::tick() {
         if (geometry_changed || animation_duration_ > 0 || was_celebrating) {
             // A moved peg changes its incident threads and their crossing appearance.
             // The still scene keeps its retained yarn commands on ordinary cat frames.
-            invalidate_static_scene();
-            untangle_areas.push_back(was_celebrating ? client_rectangle() : untangle_board_damage());
+            const gf::Rect changed = was_celebrating ? client_rectangle() : untangle_board_damage();
+            invalidate_static_scene(changed);
+            untangle_areas.push_back(changed);
         }
         // where things were and where they are now, each apart; one frame for them all
         for (const gf::Rect& area : untangle_animation_areas())
@@ -3441,7 +3469,7 @@ void PuzzleView::tick() {
     // repaints while they run. Effects repaint where they were and where they are now.
     if (game.kind == PuzzleKind::gems) {
         if (was_shaking || shake_ > 0)
-            invalidate_static_scene();
+            invalidate_static_scene(client_rectangle());
         const bool whole_view = had_whole_view_effects || shake_ > 0 || callout_life_ > 0;
         std::vector<gf::Rect> effects_now = effect_areas();
         const bool effects_shown = !effects_now.empty() || !effect_areas_shown_.empty();
@@ -3614,7 +3642,7 @@ void PuzzleView::pointer_move(gf::MouseEventArgs& e) {
             std::clamp((local_position.y - board_.y) / board_.height, .035, .965)};
         // Keep yarn and heads in the same input frame, even before the next timer tick.
         if (update_untangle_geometry()) {
-            invalidate_static_scene();
+            invalidate_static_scene(untangle_board_damage());
         }
         invalidate_animation(untangle_board_damage());
     }
@@ -3815,7 +3843,7 @@ void PuzzleView::pointer_down(gf::MouseEventArgs& e) {
             arm_drag(e, DragSubject::untangle_peg, gf::Rect{local_position.x - 1, local_position.y - 1, 2, 2}, 0);
             sound_play("untangle_grab", sound_);
             if (game.untangle_layers() > 1) {
-                invalidate_static_scene();
+                invalidate_static_scene(untangle_board_damage());
                 invalidate_animation(untangle_board_damage());
             }
         }
@@ -3993,7 +4021,7 @@ void PuzzleView::end_drag(bool commits, gf::Point local_position, int cell) {
         drag_ = -1;
         untangle_idle_ = 0;
         if (update_untangle_geometry())
-            invalidate_static_scene();
+            invalidate_static_scene(untangle_board_damage());
         invalidate_animation(untangle_board_damage());
     }
     if (game.kind == PuzzleKind::untangle && drag_ >= 0) {

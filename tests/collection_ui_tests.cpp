@@ -367,20 +367,35 @@ int main() {
             pill.fold();
             (*collection).invalidate(gf::Dirty::layout);
             window.perform_layout();
-            // An end places the capsule again: the shell's arrange (the app's tick), no measure
-            // of the shell.
+            // An end places the capsule again, as the app's tick does: the capsule's slot
+            // alone, never the shell (its arrange would be one more control arranged).
             assert(pill.step(.02, true, false) == CommandCapsule::Step::end);
-            (*collection).invalidate(gf::Dirty::arrange);
-            window.perform_layout();
-            for (int frame = 0; frame < 3; ++frame) {
+            {
                 const gf::MetricsSnapshot before = window.metrics_snapshot();
-                assert(pill.step(.02, true, false) == CommandCapsule::Step::frame);
-                pill.invalidate(gf::Dirty::arrange | gf::Dirty::paint);
+                (*collection).place_capsule();
                 window.perform_layout();
                 const gf::MetricsSnapshot after = window.metrics_snapshot();
                 assert(after.controls_measured == before.controls_measured);
                 assert(after.controls_arranged - before.controls_arranged <= 1U + pill.children().size());
             }
+            // A frame paints the pill; it lays out only when the pill reaches a button's slot
+            // (the class: a layout pass per animation frame).
+            int painted_only = 0;
+            for (int frame = 0; frame < 8; ++frame) {
+                const gf::MetricsSnapshot before = window.metrics_snapshot();
+                assert(pill.step(.004, true, false) == CommandCapsule::Step::frame);
+                const gf::Dirty marks = pill.frame_marks();
+                pill.invalidate(marks);
+                window.perform_layout();
+                const gf::MetricsSnapshot after = window.metrics_snapshot();
+                assert(after.controls_measured == before.controls_measured);
+                assert(after.controls_arranged - before.controls_arranged <= 1U + pill.children().size());
+                if ((marks & gf::Dirty::arrange) == gf::Dirty::none) {
+                    assert(after.arrange_passes == before.arrange_passes);
+                    painted_only = painted_only + 1;
+                }
+            }
+            assert(painted_only > 0);
             pill.fold();
             (*collection).invalidate(gf::Dirty::layout);
             window.perform_layout();

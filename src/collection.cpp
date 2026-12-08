@@ -213,16 +213,16 @@ void Collection::tick() {
     // The placement includes the shadow margin, which doubles as a forgiving hover border.
     const bool inside = pointer_.x >= r.x && pointer_.x <= r.x + r.width && pointer_.y >= r.y - 8 &&
                         pointer_.y <= r.y + r.height;
-    // Retained mode: the shell only places the capsule again where its placement changes, at
-    // the animation's ends (an arrange: the shell's size is the window's, and nothing in it
-    // is measured); between them the capsule lays itself out alone, inside the envelope it
-    // was placed at.
+    // Retained mode: the capsule is placed again only where its placement changes, at the
+    // animation's ends (its slot alone; the table is not laid out); between them the
+    // capsule paints its pill inside the envelope it was placed at, and arranges itself
+    // only when the pill reaches or leaves a button.
     switch ((*capsule_).step(dt, inside, reduced_)) {
     case CommandCapsule::Step::end:
-        invalidate(gf::Dirty::arrange);
+        place_capsule();
         break;
     case CommandCapsule::Step::frame:
-        (*capsule_).invalidate(gf::Dirty::arrange | gf::Dirty::paint);
+        (*capsule_).invalidate((*capsule_).frame_marks());
         break;
     case CommandCapsule::Step::still:
         break;
@@ -446,6 +446,17 @@ void Collection::arrange(gf::Rect b) {
 // PlaySuite game can always click the capsule): the capsule and the help link are the
 // window's pointer release regions, in window units, declared again at every layout. Over
 // one, a game's confined pointer is suspended and the ordinary pointer clicks it.
+void Collection::place_capsule() {
+    const gf::Rect b = client_rectangle();
+    if (shelf_open_ || railed(active_)) {
+        invalidate(gf::Dirty::arrange);
+        return;
+    }
+    // As arrange places it in a game without a rail.
+    const gf::Rect capsule = (*capsule_).placement({0, 0, b.width - 48, 60.0});
+    set_child_layout(capsule_, capsule);
+    declare_release_regions(capsule, gf::Rect{b.width - 46, 8, 38, 38});
+}
 void Collection::declare_release_regions(gf::Rect capsule, gf::Rect help_link) {
     gf::Window* window = attached_window();
     if (window == nullptr)

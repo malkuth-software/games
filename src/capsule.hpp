@@ -3,6 +3,7 @@
 #include "command_capsule_control.hpp"  // generated from controls/command-capsule.control
 #include "suite.hpp"
 #include "suite_model.hpp"
+#include <cstdint>
 #include <functional>
 #include <memory>
 namespace games {
@@ -50,6 +51,10 @@ class CommandCapsule final : public CommandCapsuleControl {
     enum class Step { still, frame, end };
     // Advances the opening animation.
     Step step(double dt, bool pointer_inside, bool reduced);
+    // What a frame of the motion marks: the pill painted again (and its hit area), and an
+    // arrange only when the pill reached or left a button's slot since the last arrange,
+    // which places that button. Most frames lay out nothing.
+    [[nodiscard]] gf::Dirty frame_marks() const;
     // A layout boundary: the capsule's size comes from placement(), never from its
     // children, so a button shown, hidden or relabelled lays out the capsule alone.
     [[nodiscard]] bool size_depends_on_content() const noexcept override {
@@ -83,9 +88,15 @@ class CommandCapsule final : public CommandCapsuleControl {
         bool folded;
     };
     std::vector<Slot> slots_;
+    // The slots the pill held at the last arrange, one bit per slot (frame_marks).
+    std::uint64_t reached_ = 0;
     gf::Size folded_size_{}, open_size_{};
     double title_width_ = 0;
     void layout_slots();
+    // The slots the pill holds at its current opening, one bit per slot; a capsule of more
+    // than 64 slots reports every one (frame_marks then always arranges).
+    [[nodiscard]] std::uint64_t reached() const;
+    [[nodiscard]] static bool slot_inside(const Slot& slot, gf::Size pill);
     void on_back();
     void on_more();
     void on_command(int index);

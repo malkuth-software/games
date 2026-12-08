@@ -200,6 +200,26 @@ CommandCapsule::Step CommandCapsule::step(double dt, bool inside, bool reduced) 
     open_ = next;
     return was_resting || rests ? Step::end : Step::frame;
 }
+bool CommandCapsule::slot_inside(const Slot& slot, gf::Size pill) {
+    const bool inside = slot.rect.x + slot.rect.width <= kMargin + pill.width - kPad + .5 &&
+                        slot.rect.y + slot.rect.height <= kMargin + pill.height - kPad + .5;
+    return inside;
+}
+std::uint64_t CommandCapsule::reached() const {
+    if (slots_.size() > 64)
+        return ~std::uint64_t{0};
+    const gf::Size pill = pill_size();
+    std::uint64_t mask = 0;
+    for (std::size_t i = 0; i < slots_.size(); ++i)
+        if (slot_inside(slots_[i], pill))
+            mask |= std::uint64_t{1} << i;
+    return mask;
+}
+gf::Dirty CommandCapsule::frame_marks() const {
+    const gf::Dirty drawn = gf::Dirty::paint | gf::Dirty::hit_test;
+    const gf::Dirty marks = reached() == reached_ && slots_.size() <= 64 ? drawn : drawn | gf::Dirty::arrange;
+    return marks;
+}
 void CommandCapsule::arrange(gf::Rect bounds) {
     for (const std::shared_ptr<gf::Control>& child : children())
         if ((*child).paint_plane() != gf::PaintPlane::overlay)
@@ -219,8 +239,7 @@ void CommandCapsule::arrange(gf::Rect bounds) {
     // The pill, not the control bounds, decides what shows: a host may crop the shadow margin.
     const gf::Size pill = pill_size();
     for (const Slot& s : slots_) {
-        const bool inside = s.rect.x + s.rect.width <= kMargin + pill.width - kPad + .5 &&
-                            s.rect.y + s.rect.height <= kMargin + pill.height - kPad + .5;
+        const bool inside = slot_inside(s, pill);
         // At rest the pill shows its buttons by visibility. In motion a change of visibility
         // would lay the capsule out and measure the shown button every frame, so every slot
         // is visible from the motion's first arrange (an end, which lays out) and one the pill
@@ -233,6 +252,7 @@ void CommandCapsule::arrange(gf::Rect bounds) {
         set_child_layout(s.button, inside ? s.rect : gf::Rect{s.rect.x, s.rect.y, 0, 0});
         (*s.button).set_semantics_shown(inside);
     }
+    reached_ = reached();
 }
 bool CommandCapsule::hit_test_local(gf::Point local) const {
     const gf::Size pill = pill_size();

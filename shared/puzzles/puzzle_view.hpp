@@ -77,7 +77,7 @@ class PuzzleView final : public gf::Control, public CommandSource {
     std::array<std::shared_ptr<gf::Control>, 3> scene_parts_;
     std::array<std::uint64_t, 3> scene_part_recordings_{};
     void refresh_scene();
-    void invalidate_static_scene();
+    void invalidate_static_scene(gf::Rect area);
     void present_framebuffer(gf::Rect damage);
     // The same for several separate areas, each restored and painted on its own and published
     // as one frame: a cat and a few frosted pegs far apart are not one box over the board.
@@ -151,7 +151,11 @@ class PuzzleView final : public gf::Control, public CommandSource {
     std::vector<std::byte> static_pixels_;
     gf::Size framebuffer_size_{};
     double framebuffer_scale_ = 0;
+    // The whole still scene is to be painted again (a new size, a new game, a panel).
     bool static_pixels_dirty_ = true;
+    // The part of the still scene that changed (a moved peg's threads, a shake), in view
+    // units: painted again there only, and published with the frame's own areas.
+    gf::Rect static_dirty_area_{};
     bool direct_ = false;
     // The live surface holds a complete frame, so a new one need copy only what changed;
     // device pixels a refused write lease left unpublished, to copy with the next frame.
