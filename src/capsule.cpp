@@ -240,16 +240,15 @@ void CommandCapsule::arrange(gf::Rect bounds) {
     const gf::Size pill = pill_size();
     for (const Slot& s : slots_) {
         const bool inside = slot_inside(s, pill);
-        // At rest the pill shows its buttons by visibility. In motion a change of visibility
-        // would lay the capsule out and measure the shown button every frame, so every slot
-        // is visible from the motion's first arrange (an end, which lays out) and one the pill
-        // does not reach yet is placed with no extent. Written only on a change, so a settled
-        // capsule (open under the pointer, or folded) leaves its buttons untouched between a
+        // Every button stays visible: a change of visibility is a layout input, so showing
+        // the folded commands as the pill opens would measure each of them (in a second
+        // pass of the end that starts the motion). A slot the pill does not reach is placed
+        // with no extent, out of the tab order and of accessibility; all three are written
+        // only on a change, so a settled capsule leaves its buttons untouched between a
         // press and its release.
-        const bool shown = moving || inside;
-        if ((*s.button).visible.read() != shown)
-            (*s.button).visible = shown;
         set_child_layout(s.button, inside ? s.rect : gf::Rect{s.rect.x, s.rect.y, 0, 0});
+        if ((*s.button).tab_stop.read() != inside)
+            (*s.button).tab_stop = inside;
         (*s.button).set_semantics_shown(inside);
     }
     reached_ = reached();

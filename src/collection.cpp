@@ -440,7 +440,9 @@ void Collection::arrange(gf::Rect b) {
     // The capsule is hidden while the shelf is open; the help link is where it was just laid out.
     const gf::Rect help_link = shelf_open_ ? ShelfView::help_slot({b.width, b.height})
                                            : gf::Rect{b.width - 46, 8, 38, 38};
-    declare_release_regions(shelf_open_ ? gf::Rect{} : capsule, help_link);
+    const gf::Rect origin = absolute_bounds();
+    release_origin_ = {origin.x, origin.y};
+    declare_release_regions(release_origin_, shelf_open_ ? gf::Rect{} : capsule, help_link);
 }
 // The shell stays clickable while a game holds the pointer (owner, 2026-11-15: every
 // PlaySuite game can always click the capsule): the capsule and the help link are the
@@ -455,13 +457,13 @@ void Collection::place_capsule() {
     // As arrange places it in a game without a rail.
     const gf::Rect capsule = (*capsule_).placement({0, 0, b.width - 48, 60.0});
     set_child_layout(capsule_, capsule);
-    declare_release_regions(capsule, gf::Rect{b.width - 46, 8, 38, 38});
+    // The shell did not move: its origin from the last arrange (no layout read here).
+    declare_release_regions(release_origin_, capsule, gf::Rect{b.width - 46, 8, 38, 38});
 }
-void Collection::declare_release_regions(gf::Rect capsule, gf::Rect help_link) {
+void Collection::declare_release_regions(gf::Point origin, gf::Rect capsule, gf::Rect help_link) {
     gf::Window* window = attached_window();
     if (window == nullptr)
         return;
-    const gf::Rect origin = absolute_bounds();
     std::array<gf::Rect, 2> regions{};
     std::size_t count = 0;
     for (const gf::Rect local : {capsule, help_link}) {
