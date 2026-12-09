@@ -129,15 +129,8 @@ def copy_resources(build, toolkit, destination):
     toolkit_notices = sdk_notices(toolkit)
     shutil.copytree(toolkit_notices, notices / "GUIForms", dirs_exist_ok=True)
     shutil.copy2(miniaudio_license(toolkit_notices, build, cache), notices / "miniaudio.txt")
-    # PlaySuite's own downloaded dependencies: the build's _deps, or wherever the configure
-    # placed them (CI keeps them in a cached FETCHCONTENT_BASE_DIR).
-    base = re.search(r"^FETCHCONTENT_BASE_DIR:PATH=(.+)$", cache, re.MULTILINE)
-    fetched = Path(base.group(1).strip()) if base else build / "_deps"
-    for name, source in {
-        "QuickJS.txt": fetched / "quickjs-src/LICENSE",
-        "Plan-Paint.txt": ROOT / "shared/felt/LICENSE",
-    }.items():
-        shutil.copy2(source, notices / name)
+    # PlaySuite's own borrowed sources (it downloads none).
+    shutil.copy2(ROOT / "shared/felt/LICENSE", notices / "Plan-Paint.txt")
     (destination / "README.txt").write_text(
         "PlaySuite\n\nA native collection of card games, puzzles and arcade scenes.\n"
         "Click a box to play or continue. Each game has Help in its command capsule.\n"

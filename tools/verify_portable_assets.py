@@ -132,8 +132,8 @@ def verify(source: Path, runtime: Path, extra_dirs=()) -> dict:
     if actual_paths != expected_paths:
         raise ValueError("Runtime resource inventory differs; missing=" + str(sorted(expected_paths - actual_paths))
                          + "; unexpected=" + str(sorted(actual_paths - expected_paths)))
-    if not (runtime / "sudoku/engine.js").is_file():
-        raise ValueError("Missing offline Sudoku engine")
+    if not (runtime / "sudoku/calibration.json").is_file():
+        raise ValueError("Missing offline Sudoku calibration")
     return {"audio_files": len(records), "font_and_license_files": len(font_manifest["files"]),
             "bytes": sum(path.stat().st_size for path in runtime.rglob("*") if path.is_file())}
 

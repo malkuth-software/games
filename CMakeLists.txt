@@ -38,18 +38,6 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
-include(FetchContent)
-FetchContent_Declare(quickjs
-  GIT_REPOSITORY https://github.com/quickjs-ng/quickjs.git
-  GIT_TAG 8eb27e39848b73885e092777f0a67a4a2d8e5b99)
-set(QJS_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
-set(QJS_BUILD_LIBC OFF CACHE BOOL "" FORCE)
-FetchContent_MakeAvailable(quickjs)
-set_property(DIRECTORY ${quickjs_SOURCE_DIR} PROPERTY EXCLUDE_FROM_ALL TRUE)
-# quickjs.c uses INT_MAX; on _WIN32 it reaches <limits.h> only through <windows.h>, which the
-# STXlib API headers do not include. The Windows route uses clang in GNU-style driver mode
-# (no clang-cl), so the force-include is the GNU form. Scoped to qjs only.
-target_compile_options(qjs PRIVATE "$<$<PLATFORM_ID:Windows>:-include;limits.h>")
 # GUI.Forms comes from one of two places:
 # - an installed GUI.Forms found by find_package (CMAKE_PREFIX_PATH or GUIForms_DIR): the
 #   lockstep prefix every product on a development machine shares, built with
@@ -169,8 +157,13 @@ add_test(NAME music COMMAND music_tests)
 set(GAMES_TEST_TIMEOUT_SCALE 1 CACHE STRING "Multiplier for the shell's own test timeouts")
 math(EXPR games_music_timeout "120 * ${GAMES_TEST_TIMEOUT_SCALE}")
 set_tests_properties(music PROPERTIES TIMEOUT ${games_music_timeout})
-add_library(sudoku_generator games/sudoku/src/sudoku_bridge.cpp)
-target_link_libraries(sudoku_generator PUBLIC game_rules PRIVATE qjs)
+# Sudoku's generator: the C++ port of the owner's engine.mjs, exact to the last bit of
+# every score (sudoku_engine.hpp). A fused multiply-add would round differently.
+add_library(sudoku_generator games/sudoku/src/sudoku_engine.cpp games/sudoku/src/sudoku_generator.cpp)
+target_link_libraries(sudoku_generator PUBLIC game_rules)
+if(NOT MSVC)
+  target_compile_options(sudoku_generator PRIVATE -ffp-contract=off)
+endif()
 find_package(Threads REQUIRED)
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(GAMES_EXTRA_GAME_DIRS "" CACHE STRING "Additional game folders to test before copying into games/")
@@ -220,12 +213,19 @@ target_link_libraries(sudoku_tests PRIVATE sudoku_generator)
 target_compile_definitions(sudoku_tests PRIVATE GAMES_TEST_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets")
 add_test(NAME sudoku COMMAND sudoku_tests)
 set_tests_properties(sudoku PROPERTIES LABELS design)
+# The native generator reproduces the JavaScript engine's corpus on every platform: not
+# `design`, because a platform's compiler or C library is what could break it.
+add_executable(sudoku_engine_tests tests/sudoku_engine_tests.cpp)
+target_link_libraries(sudoku_engine_tests PRIVATE sudoku_generator)
+target_compile_definitions(sudoku_engine_tests PRIVATE GAMES_TEST_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+  GAMES_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
+add_test(NAME sudoku_engine COMMAND sudoku_engine_tests)
 
 add_executable(puzzle_tests tests/puzzle_tests.cpp)
 target_link_libraries(puzzle_tests PRIVATE game_rules)
 add_test(NAME puzzles COMMAND puzzle_tests)
 set_tests_properties(puzzles PROPERTIES LABELS design)
-foreach(test_target parrots_rules_tests liarsdice_rules_tests penthesheep_rules_tests koikoi_rules_tests rules_tests solver_tests ui_tests storage_tests audio_tests sudoku_tests puzzle_tests collection_ui_tests eggy_sim_tests switchbox_rules_tests switchbox_storage_tests switchbox_actor_tests atomprobe_rules_tests atomprobe_storage_tests fourpegs_rules_tests fourpegs_storage_tests)
+foreach(test_target parrots_rules_tests liarsdice_rules_tests penthesheep_rules_tests koikoi_rules_tests rules_tests solver_tests ui_tests storage_tests audio_tests sudoku_tests sudoku_engine_tests puzzle_tests collection_ui_tests eggy_sim_tests switchbox_rules_tests switchbox_storage_tests switchbox_actor_tests atomprobe_rules_tests atomprobe_storage_tests fourpegs_rules_tests fourpegs_storage_tests)
   if(NOT TARGET ${test_target})
     continue()
   endif()

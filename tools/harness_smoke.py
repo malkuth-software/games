@@ -12,7 +12,7 @@ PATH, as the bootstrap leaves them:
    template_harness/harness/cmake/llvm22.cmake into
    .build/native-<platform>/games-core, through ccache when it is on PATH,
    with each --define as a cache entry (for example
-   FETCHCONTENT_SOURCE_DIR_QUICKJS=<a local quickjs at the pinned tag>);
+   FETCHCONTENT_SOURCE_DIR_<NAME>=<a local copy of a fetched dependency at its pin>);
 2. builds storage_tests, which reads and writes saves through the real file
    system;
 3. runs that one test (ctest -R ^storage$).
