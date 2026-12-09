@@ -115,6 +115,12 @@ target_include_directories(game_paths PUBLIC src)
 add_library(game_rules shared/cards/game.cpp src/storage.cpp src/suite_settings.cpp src/scores.cpp games/sudoku/src/sudoku.cpp shared/puzzles/puzzles.cpp)
 target_include_directories(game_rules PUBLIC src shared/cards shared/puzzles games/sudoku/src)
 target_link_libraries(game_rules PUBLIC game_paths)
+# With GUI.Forms the masters live in its settings store (gui_forms::Settings);
+# a rules-only build keeps the settings file alone.
+if(GAMES_BUILD_APPLICATION)
+  target_link_libraries(game_rules PUBLIC GUIForms::Application)
+  target_compile_definitions(game_rules PUBLIC GAMES_SETTINGS_STORE=1)
+endif()
 add_library(game_raster shared/puzzles/puzzle_render.cpp shared/puzzles/puzzle_image.cpp)
 target_link_libraries(game_raster PUBLIC game_rules render_core)
 add_executable(raster_tests tests/raster_tests.cpp)

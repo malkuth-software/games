@@ -1,6 +1,11 @@
 #include "suite_settings.hpp"
 #include "runtime_paths.hpp"
 #include "storage.hpp"
+#if GAMES_SETTINGS_STORE
+#include <gui_forms/controls/settings.hpp>
+#include <stxlib/path.hpp>
+#include <stxlib/settings.hpp>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -114,7 +119,8 @@ bool decode_suite_settings(const std::string& text, SuiteSettings& destination) 
 std::filesystem::path suite_settings_path() {
     return state_directory() / "playsuite-settings-v1.txt";
 }
-SuiteSettings load_suite_settings() {
+// The older files: the settings file, else the cabinet.
+static SuiteSettings load_older_settings() {
     SuiteSettings result;
     std::error_code error;
     const std::filesystem::path path = suite_settings_path();
@@ -135,7 +141,118 @@ SuiteSettings load_suite_settings() {
     }
     return result;
 }
+std::filesystem::path suite_store_directory() {
+    return state_directory() / "settings";
+}
+static bool save_older_settings(const SuiteSettings& settings);
+#if GAMES_SETTINGS_STORE
+namespace {
+// The store's keys: SuiteSettings' fields with their defaults and the ranges
+// SettingsStore::set clamps to.
+bool declare_suite_keys(stxlib::settings::Schema& schema) {
+    const SuiteSettings d{};
+    bool ok = schema.add_boolean("audio.music", d.music).succeeded();
+    ok = ok && schema.add_boolean("audio.sound", d.sound).succeeded();
+    ok = ok && schema.add_boolean("motion.reduced", d.reduced).succeeded();
+    ok = ok && schema.add_real("audio.music-volume", 0, 1, d.music_volume).succeeded();
+    ok = ok && schema.add_real("audio.sound-volume", 0, 1, d.sound_volume).succeeded();
+    ok = ok && schema.add_integer("cards.back", 0, card_back_count - 1, d.card_back).succeeded();
+    ok = ok && schema.add_integer("cards.face", 0, card_face_count - 1, d.card_face).succeeded();
+    ok = ok && schema.add_boolean("cards.move-glow", d.card_move_glow).succeeded();
+    ok = ok && schema.add_boolean("cards.glint", d.card_glint).succeeded();
+    ok = ok && schema.add_real("cards.emboss", 0, 1, d.card_emboss).succeeded();
+    ok = ok && schema.add_real("cards.emboss-size", 0, 1, d.card_emboss_size).succeeded();
+    ok = ok && schema.add_real("cards.sparkle", 0, 1, d.card_sparkle).succeeded();
+    ok = ok && schema.add_real("cards.grain", 0, 1, d.card_grain).succeeded();
+    ok = ok && schema.add_real("cards.glare", 0, 1, d.card_glare).succeeded();
+    return ok;
+}
+// The suite's store in suite_store_directory(); an invalid Settings when it
+// cannot open (the older files then carry the settings alone).
+gui_forms::Settings open_suite_store() {
+    stxlib::OperationResult<gui_forms::SettingsPlan> created =
+        gui_forms::SettingsPlan::create("app.malkuthsoft.playsuite");
+    if (created.failed()) return gui_forms::Settings{};
+    gui_forms::SettingsPlan plan = std::move(created).take_value();
+    if (!declare_suite_keys(plan.preferences())) return gui_forms::Settings{};
+    // The folder as UTF-8, with forward slashes, so a Windows path reads too.
+    std::u8string folder;
+    try {
+        folder = suite_store_directory().generic_u8string();
+    } catch (const std::exception&) {
+        return gui_forms::Settings{};
+    }
+    stxlib::OperationResult<stxlib::Path> path =
+        stxlib::Path::parse_bytes(reinterpret_cast<const char*>(folder.data()), folder.size());
+    if (path.failed()) return gui_forms::Settings{};
+    stxlib::OperationResult<gui_forms::Settings> opened =
+        gui_forms::Settings::open_in(std::move(plan), *path.value(), *path.value());
+    if (opened.failed()) return gui_forms::Settings{};
+    return std::move(opened).take_value();
+}
+SuiteSettings read_store(gui_forms::Settings& stored) {
+    const stxlib::settings::Store& store = stored.preferences();
+    SuiteSettings result;
+    result.music = store.boolean("audio.music");
+    result.sound = store.boolean("audio.sound");
+    result.reduced = store.boolean("motion.reduced");
+    result.music_volume = store.real("audio.music-volume");
+    result.sound_volume = store.real("audio.sound-volume");
+    result.card_back = static_cast<int>(store.integer("cards.back"));
+    result.card_face = static_cast<int>(store.integer("cards.face"));
+    result.card_move_glow = store.boolean("cards.move-glow");
+    result.card_glint = store.boolean("cards.glint");
+    result.card_emboss = store.real("cards.emboss");
+    result.card_emboss_size = store.real("cards.emboss-size");
+    result.card_sparkle = store.real("cards.sparkle");
+    result.card_grain = store.real("cards.grain");
+    result.card_glare = store.real("cards.glare");
+    return result;
+}
+bool write_store(gui_forms::Settings& stored, const SuiteSettings& s) {
+    stxlib::settings::Store& store = stored.preferences();
+    bool ok = store.set_boolean("audio.music", s.music).succeeded();
+    ok = store.set_boolean("audio.sound", s.sound).succeeded() && ok;
+    ok = store.set_boolean("motion.reduced", s.reduced).succeeded() && ok;
+    ok = store.set_real("audio.music-volume", s.music_volume).succeeded() && ok;
+    ok = store.set_real("audio.sound-volume", s.sound_volume).succeeded() && ok;
+    ok = store.set_integer("cards.back", s.card_back).succeeded() && ok;
+    ok = store.set_integer("cards.face", s.card_face).succeeded() && ok;
+    ok = store.set_boolean("cards.move-glow", s.card_move_glow).succeeded() && ok;
+    ok = store.set_boolean("cards.glint", s.card_glint).succeeded() && ok;
+    ok = store.set_real("cards.emboss", s.card_emboss).succeeded() && ok;
+    ok = store.set_real("cards.emboss-size", s.card_emboss_size).succeeded() && ok;
+    ok = store.set_real("cards.sparkle", s.card_sparkle).succeeded() && ok;
+    ok = store.set_real("cards.grain", s.card_grain).succeeded() && ok;
+    ok = store.set_real("cards.glare", s.card_glare).succeeded() && ok;
+    return ok;
+}
+} // namespace
+SuiteSettings load_suite_settings() {
+    gui_forms::Settings stored = open_suite_store();
+    // Before the store has a file, the older files hold the settings; the
+    // first save moves them into the store.
+    if (!stored.valid() || stored.preferences().load_state() == stxlib::settings::LoadState::fresh)
+        return load_older_settings();
+    return read_store(stored);
+}
 bool save_suite_settings(const SuiteSettings& settings) {
+    gui_forms::Settings stored = open_suite_store();
+    const bool kept = stored.valid() && write_store(stored, settings) && stored.save().succeeded();
+    // For one release the older settings file and the cabinet are written
+    // too, for an earlier PlaySuite reading the same folder.
+    const bool older = save_older_settings(settings);
+    return kept || older;
+}
+#else
+SuiteSettings load_suite_settings() {
+    return load_older_settings();
+}
+bool save_suite_settings(const SuiteSettings& settings) {
+    return save_older_settings(settings);
+}
+#endif
+static bool save_older_settings(const SuiteSettings& settings) {
     const std::filesystem::path path = suite_settings_path();
     std::error_code error;
     std::filesystem::create_directories(path.parent_path(), error);

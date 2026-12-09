@@ -101,6 +101,45 @@ int main() {
                     store.values().card_back == 1,
                 "the settings file wins once it exists");
 
+#if GAMES_SETTINGS_STORE
+        // The masters live in GUI.Forms' settings store once saved; the store
+        // wins over the older file, which is still written for one release.
+        require(std::filesystem::exists(games::suite_store_directory() / "preferences.settings"),
+                "a save creates the settings store");
+        require(std::filesystem::exists(games::suite_settings_path()),
+                "the older settings file is still written");
+        {
+            std::ofstream older(games::suite_settings_path(), std::ios::trunc);
+            older << games::encode_suite_settings(games::SuiteSettings{});
+        }
+        store.reload();
+        require(std::abs(store.values().sound_volume - .4) < 1e-9 && store.values().card_back == 1,
+                "the store wins over the older settings file");
+
+        // A folder with only the older settings file: it is read until the
+        // first save, which moves the masters into the store.
+        const std::filesystem::path older_root = games_test::scratch_directory("games-settings-older-");
+        games_test::isolate_saves(older_root);
+        games::SuiteSettings older_values;
+        older_values.music = false;
+        older_values.card_back = 4;
+        older_values.card_emboss = .25;
+        {
+            std::filesystem::create_directories(games::suite_settings_path().parent_path());
+            std::ofstream older(games::suite_settings_path(), std::ios::trunc);
+            older << games::encode_suite_settings(older_values);
+        }
+        store.reload();
+        require(store.values() == older_values, "the older settings file is imported");
+        require(!std::filesystem::exists(games::suite_store_directory() / "preferences.settings"),
+                "importing alone writes nothing");
+        require(games::save_suite_settings(store.values()), "the imported masters save");
+        std::filesystem::remove(games::suite_settings_path());
+        store.reload();
+        require(store.values() == older_values, "the store keeps the imported masters");
+        std::filesystem::remove_all(older_root);
+#endif
+
         // Another state folder (tests, --dev) is another set of settings.
         const std::filesystem::path fresh = games_test::scratch_directory("games-settings-fresh-");
         games_test::isolate_saves(fresh);
