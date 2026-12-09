@@ -4,7 +4,7 @@
 GUI.Forms' CI publishes one archive per platform from each tested main build, as
 the prerelease build-<revision>. This downloads the archive for this platform,
 checks it against the digest recorded here and the revision in its manifest, and
-unpacks its compiler cache (.ccache) and, on macOS, the LLVM 22 runtime built for
+unpacks its compiler cache (.ccache) and, on macOS, the LLVM 23 runtime built for
 macOS 14 (.build/toolchain). A missing or mismatched cache only means compiling
 from source. The macOS runtime is then verified against this machine's compiler
 and SDK, and rebuilt from GUI.Forms' pinned LLVM source when it does not match.
@@ -28,7 +28,7 @@ DIGESTS: dict[str, str] = {
     "macos-arm64": "5454249b484096c3905bcfb3095a6cd9afd48e9743f22d062fb02b080e3d427f",
     "windows-x64": "3092e272a764ba427cda49d501b1a6da0b3cf025a943d1c0f4a87f1e7a34ab7a",
 }
-RUNTIME = Path(".build/toolchain/llvm-22.1.8-macos14")
+RUNTIME = Path(".build/toolchain/llvm-23.1.7-macos14")
 
 
 def wanted(name: str) -> bool:
@@ -77,7 +77,7 @@ def prepare_runtime() -> None:
     tools = Path("template_harness/harness")
     check = subprocess.run([sys.executable, str(tools / "macos_runtime_manifest.py"), str(RUNTIME)], check=False)
     if check.returncode != 0:
-        print("Building the LLVM 22 runtime for macOS 14 from GUI.Forms' pinned source", flush=True)
+        print("Building the LLVM 23 runtime for macOS 14 from GUI.Forms' pinned source", flush=True)
         shutil.rmtree(RUNTIME, ignore_errors=True)
         work = Path(os.environ.get("RUNNER_TEMP", ".build")) / "llvm-runtimes"
         subprocess.run([sys.executable, str(tools / "build_macos_runtimes.py"), "--work", str(work),

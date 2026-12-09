@@ -5,7 +5,7 @@ description: >-
   tools or Windows SDK). The pinned LLVM archive gives only the compiler;
   without this, its clang targets windows-msvc and finds the runner's Visual
   Studio STL and Windows SDK. Restores, or builds on a cache miss, static
-  libc++ 22.1.8 and STXlib's C and Windows runtime with GUI.Forms'
+  libc++ 23.1.7 and STXlib's C and Windows runtime with GUI.Forms'
   tools/own_runtime.py (from the STXlib commit GUI.Forms' stx pin names), then
   sets WINDOWS_TOOLCHAIN_OPTIONS to GUI.Forms' own-runtime toolchain
   (tools/toolkit_configure.py toolchain, with a link map beside every image

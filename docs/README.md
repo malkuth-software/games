@@ -5,7 +5,7 @@ integrations were retired on 2026-10-11; git history keeps them.
 
 | Document | What it is |
 |---|---|
-| [BUILDING.md](BUILDING.md) | How the complete collection is built, tested, packaged and released on each platform; the GUI.Forms pin and its LLVM 22 contract; test reuse in CI. |
+| [BUILDING.md](BUILDING.md) | How the complete collection is built, tested, packaged and released on each platform; the GUI.Forms pin and its LLVM 23 contract; test reuse in CI. |
 | [PERFORMANCE.md](PERFORMANCE.md) | The rule that a settled view does no work, how the shell and the games keep it, and how to measure idle and animating cost in the application. |
 | [RENDER_ENGINE.md](RENDER_ENGINE.md) | The plan behind `shared/render`: do less work, not the same work faster; what was taken from other engines; the order the games moved over. |
 | [PORTABLE_TEXT_REQUIREMENTS.md](PORTABLE_TEXT_REQUIREMENTS.md) | The contract the games' text masks hold the toolkit's text service to, and the font fixtures. |

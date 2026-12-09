@@ -25,7 +25,7 @@ class ForeignLibraries(unittest.TestCase):
         self.assertEqual(foreign_libraries(SYSTEM_READELF, SYSTEM_LDD), [])
 
     def test_shared_cxx_runtime_is_refused(self):
-        ldd = SYSTEM_LDD + "\tlibc++.so.1 => /usr/lib/llvm-22/lib/libc++.so.1 (0x00007f0e1b000000)\n"
+        ldd = SYSTEM_LDD + "\tlibc++.so.1 => /usr/lib/llvm-23/lib/libc++.so.1 (0x00007f0e1b000000)\n"
         readelf = SYSTEM_READELF + " 0x0000000000000001 (NEEDED)  Shared library: [libc++abi.so.1]\n"
         self.assertEqual(foreign_libraries(readelf, ldd), ["libc++abi.so.1", "libc++.so.1"])
 

@@ -72,9 +72,30 @@ jobs:
           # last runtime and the preparation encodes only the sounds whose sources changed.
           key: runtime-v3-${{ hashFiles('assets/**', 'games/*/assets/**', 'games/*/GAME.json', 'shared/*/assets/**', 'shared/*/ENGINE.json', 'tools/*portable_assets.py', 'tools/game_catalog.py') }}
           restore-keys: runtime-v3-
+      # The pinned LLVM (harness/linux_llvm.py), trimmed to what builds read, from
+      # actions/cache keyed on the archive's sha256 and the trim recipe: a job
+      # downloads the 1.2 GB archive only on a miss, and install reuses a hit
+      # only when its tree digest checks.
+      - name: Key the pinned LLVM cache
+        id: linux-llvm-key
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        run: |
+          echo "HARNESS_TOOLCHAIN_CACHE=$RUNNER_TEMP/linux-llvm" >> "$GITHUB_ENV"
+          python3 template_harness/harness/linux_llvm.py cache-key --cache "$RUNNER_TEMP/linux-llvm" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: linux-llvm
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ steps.linux-llvm-key.outputs.path }}
+          key: ${{ steps.linux-llvm-key.outputs.key }}
       - name: Install authoring tools
         if: steps.runtime-cache.outputs.cache-hit != 'true'
         run: sh template_harness/harness/install_linux_ci_packages.sh assets "$RUNNER_TEMP/apt-archives"
+      - uses: actions/cache/save@v4
+        if: (steps.runtime-cache.outputs.cache-hit != 'true') && steps.linux-llvm-key.outputs.key != '' && steps.linux-llvm.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        with:
+          path: ${{ steps.linux-llvm-key.outputs.path }}
+          key: ${{ steps.linux-llvm-key.outputs.key }}
       # The verification reads the lake's reduced picture (Pillow) on a cache hit too.
       - name: Install the verifier's image reader
         if: steps.runtime-cache.outputs.cache-hit == 'true'
@@ -144,7 +165,7 @@ jobs:
         with:
           python-version: '3.14'
       # The Windows tools the harness pins (harness/windows_toolchain.json: LLVM
-      # 22.1.8's, CMake's, Ninja's and ccache's own release archives), checked by
+      # 23.1.7's, CMake's, Ninja's and ccache's own release archives), checked by
       # sha256 and put on PATH; the steps run on the runner's Git Bash.
       - name: Restore the pinned Windows tools
         if: runner.os == 'Windows'
@@ -157,25 +178,47 @@ jobs:
         run: |
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
-      # GUI.Forms' LLVM 22 contract: Homebrew llvm@22 compiles; the libc++, libc++abi
-      # and libunwind the app ships are GUI.Forms' build of LLVM 22.1.8 for macOS
-      # 14 (Homebrew's own require macOS 26). gui_forms/cmake/llvm22.cmake supplies
+      # GUI.Forms' LLVM 23 contract: our pinned llvm-23.1.7-gf1 package compiles; the
+      # libc++, libc++abi and libunwind the app ships are GUI.Forms' build of LLVM
+      # 23.1.7 for macOS 14. gui_forms/cmake/llvm.cmake supplies
       # the flags, the arm64 architecture and the 14.0 minimum.
       # Windows compiles on STXlib's own runtime, not the runner's Visual C++
       # STL and Windows SDK (.github/actions/windows-own-runtime).
       - name: Build the own Windows runtime
         if: runner.os == 'Windows'
         uses: ./.github/actions/windows-own-runtime
-      - name: Install macOS LLVM 22 compiler
+      # Our own LLVM package (harness/pinned_toolchain.py: llvm-23.1.7-gf1-macos-arm64 from
+      # malkuth-software/toolchain-cache, pinned by SHA-256 in harness/toolchain.lock),
+      # from actions/cache keyed on its SHA-256: fetched only on a miss.
+      - name: Key the pinned toolchain cache
+        id: pinned-toolchain-key
+        if: runner.os == 'macOS'
+        run: python3 "template_harness/harness/pinned_toolchain.py" cache-key --host macos-arm64 --cache "$RUNNER_TEMP/pinned-toolchain" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: pinned-toolchain
+        if: steps.pinned-toolchain-key.outputs.key != ''
+        with:
+          path: ${{ steps.pinned-toolchain-key.outputs.path }}
+          key: ${{ steps.pinned-toolchain-key.outputs.key }}
+      - name: Install macOS LLVM 23 compiler
         if: runner.os == 'macOS'
         run: |
-          brew install ninja llvm@22 ccache
-          echo "$(brew --prefix llvm@22)/bin" >> "$GITHUB_PATH"
+          brew install ninja ccache zstd
+          prefix=$(python3 "template_harness/harness/pinned_toolchain.py" path --host macos-arm64 --cache "$RUNNER_TEMP/pinned-toolchain")
+          echo "$prefix/bin" >> "$GITHUB_PATH"
+          # Upstream clang finds no SDK by itself (Homebrew's had a config file for it);
+          # CMake builds that name one (llvm.cmake: the newest 15.x) override this.
+          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
           echo "OBJCXX=clang++" >> "$GITHUB_ENV"
-          echo "GUI_FORMS_LLVM_RUNTIME=$PWD/.build/toolchain/llvm-22.1.8-macos14" >> "$GITHUB_ENV"
-      # Ubuntu's Clang 18 rejects current GUI.Forms; use the LLVM 22 series, as
+          echo "GUI_FORMS_LLVM_RUNTIME=$PWD/.build/toolchain/llvm-23.1.7-macos14" >> "$GITHUB_ENV"
+      - uses: actions/cache/save@v4
+        if: steps.pinned-toolchain-key.outputs.key != '' && steps.pinned-toolchain.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        with:
+          path: ${{ steps.pinned-toolchain-key.outputs.path }}
+          key: ${{ steps.pinned-toolchain-key.outputs.key }}
+      # Ubuntu's Clang 18 rejects current GUI.Forms; use the LLVM 23 series, as
       # GUI.Forms' own CI does, which also lets its compiler cache match.
       # The packages profile of projects/games.toml: the application's (compiler, X11,
       # ATK, ALSA, Xvfb) and the packaging tools. The downloaded Ubuntu packages are
@@ -191,20 +234,40 @@ jobs:
           path: ${{ runner.temp }}/apt-archives
           key: linux-debs-v1-packages-${{ runner.arch }}-${{ hashFiles('template_harness/harness/install_linux_ci_packages.sh', 'template_harness/projects/games.toml') }}-${{ steps.linux-image.outputs.image }}
           restore-keys: linux-debs-v1-packages-${{ runner.arch }}-${{ hashFiles('template_harness/harness/install_linux_ci_packages.sh', 'template_harness/projects/games.toml') }}-
+      # The pinned LLVM (harness/linux_llvm.py), trimmed to what builds read, from
+      # actions/cache keyed on the archive's sha256 and the trim recipe: a job
+      # downloads the 1.2 GB archive only on a miss, and install reuses a hit
+      # only when its tree digest checks.
+      - name: Key the pinned LLVM cache
+        id: linux-llvm-key
+        if: runner.os == 'Linux'
+        run: |
+          echo "HARNESS_TOOLCHAIN_CACHE=$RUNNER_TEMP/linux-llvm" >> "$GITHUB_ENV"
+          python3 template_harness/harness/linux_llvm.py cache-key --cache "$RUNNER_TEMP/linux-llvm" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: linux-llvm
+        if: runner.os == 'Linux'
+        with:
+          path: ${{ steps.linux-llvm-key.outputs.path }}
+          key: ${{ steps.linux-llvm-key.outputs.key }}
       - name: Install Linux compiler and desktop libraries
         if: runner.os == 'Linux'
         run: |
           sh template_harness/harness/install_linux_ci_packages.sh packages "$RUNNER_TEMP/apt-archives"
-          # GUI.Forms builds against LLVM's libc++ 22 and libc++abi on Linux (cp33; owner, 2026-11-15):
-          # gui_forms/cmake/llvm22.cmake passes -stdlib=libc++. apt.llvm.org, which the harness
-          # script has just added, has them; they move into the harness tables at its next bump.
-          sudo apt-get install -y --no-install-recommends lld-22 libc++-22-dev libc++abi-22-dev libunwind-22-dev
+          # GUI.Forms builds against LLVM's libc++ 23 and libc++abi on Linux (cp33; owner, 2026-11-15):
+          # gui_forms/cmake/llvm.cmake passes -stdlib=libc++. The harness script has just installed
+          # LLVM's release archive of the pinned release (harness/linux_llvm.py), which has them and lld.
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
-      # GUI.Forms links the harness's static LLVM 22.1.8 runtime on Linux (one
-      # module, GUI.Forms 2026-11-15; gui_forms/cmake/llvm22.cmake refuses a
+      - uses: actions/cache/save@v4
+        if: (runner.os == 'Linux') && steps.linux-llvm-key.outputs.key != '' && steps.linux-llvm.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        with:
+          path: ${{ steps.linux-llvm-key.outputs.path }}
+          key: ${{ steps.linux-llvm-key.outputs.key }}
+      # GUI.Forms links the harness's static LLVM 23.1.7 runtime on Linux (one
+      # module, GUI.Forms 2026-11-15; gui_forms/cmake/llvm.cmake refuses a
       # build without GUI_FORMS_LLVM_RUNTIME): restore it, or build it with the
-      # packages' clang 22 as GUI.Forms' own CI does.
+      # packages' clang 23 as GUI.Forms' own CI does.
       - name: Select the Linux LLVM runtime
         id: linux-runtime
         if: runner.os == 'Linux'
@@ -229,7 +292,7 @@ jobs:
         with:
           path: ${{ runner.temp }}/apt-archives
           key: ${{ steps.linux-packages.outputs.cache-primary-key }}
-      # Exactly LLVM 22.1.8 on every host, or the job stops here.
+      # Exactly LLVM 23.1.7 on every host, or the job stops here.
       - name: Verify the compiler
         run: |
           py=python3; command -v python3 >/dev/null || py=python
@@ -260,8 +323,8 @@ jobs:
         id: objects
         with:
           path: .ccache
-          key: games-objects-llvm22-v1-${{ matrix.platform }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'src/**', 'tests/**', 'games/**', 'shared/**') }}
-          restore-keys: games-objects-llvm22-v1-${{ matrix.platform }}-
+          key: games-objects-llvm23-v1-${{ matrix.platform }}-${{ hashFiles('CMakeLists.txt', 'cmake/**', 'src/**', 'tests/**', 'games/**', 'shared/**') }}
+          restore-keys: games-objects-llvm23-v1-${{ matrix.platform }}-
       - name: Configure compiler cache
         run: |
           cache_base="$PWD"
@@ -301,7 +364,7 @@ jobs:
           cmake -S . -B "$GAMES_BUILD_DIR" -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache \
-            ${WINDOWS_TOOLCHAIN_OPTIONS:--DCMAKE_TOOLCHAIN_FILE=$PWD/gui_forms/cmake/llvm22.cmake} \
+            ${WINDOWS_TOOLCHAIN_OPTIONS:--DCMAKE_TOOLCHAIN_FILE=$PWD/gui_forms/cmake/llvm.cmake} \
             -DFETCHCONTENT_BASE_DIR="$PWD/.build/fetch" -DFETCHCONTENT_UPDATES_DISCONNECTED=ON \
             -DGAMES_TOOLKIT_SOURCE_DIR="$PWD/gui_forms" \
             -DGAMES_RUNTIME_ASSET_DIR="$PWD/build/runtime" \

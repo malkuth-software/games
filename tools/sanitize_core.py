@@ -5,7 +5,7 @@
                                    [--tests REGEX]
 
 Run from the workspace root (PlaySuite's checkout) with the pinned harness at
-template_harness/ and LLVM 22.1.8, CMake and Ninja on PATH, as for
+template_harness/ and LLVM 23.1.7, CMake and Ninja on PATH, as for
 tools/harness_smoke.py, whose environment and toolchain this shares:
 
 1. configures the portable core (GAMES_BUILD_APPLICATION=OFF: every game core

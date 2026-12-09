@@ -108,7 +108,7 @@ executables that pass falsely.
 [docs/BUILDING.md](docs/BUILDING.md) and `.github/workflows/applications.yml` are the
 recipe for the complete application and its packages. Release CI pins GUI.Forms
 `9eac1f3f537060954e7fdda6c2bab0d47dfbf872` (GUI.Forms main after #524: Windows on the bash route and the own runtime) from `malkuth-software/gui_forms` and follows
-its LLVM 22.1.8 contract on every platform (macOS 14.0 Apple silicon with GUI.Forms'
+its LLVM 23.1.7 contract on every platform (macOS 14.0 Apple silicon with GUI.Forms'
 bundled runtime, Windows 10, Ubuntu 24.04), restoring that revision's published
 compiler cache. Ogg Vorbis is decoded by GUI.Forms' stx_vorbis; packages carry its
 notices.
@@ -129,7 +129,7 @@ of `malkuth-software/notes`, which holds PlaySuite's records, proposals, intervi
 decisions and studies), and build trees at `.build/native-<platform>/games*`, all
 ignored. `template_harness/bootstrap.sh --workspace DIR --project games` sets a
 workspace up; its smoke build is `tools/harness_smoke.py` (the portable core with the
-harness's LLVM 22 toolchain file, then the `storage` test).
+harness's LLVM 23 toolchain file, then the `storage` test).
 
 The portable core configures without GUI.Forms and builds every game core, engine
 and their tests, but not the graphical application:
@@ -164,17 +164,17 @@ being edited, never in another checkout's. The current native build is
 `.build/app-dogfood`, against `~/Developer/PlaysuiteDependencies/toolkit-dogfood`
 (the pinned GUI.Forms with its macOS 14 runtime and prebuilt CPU Skia) and the
 prepared runtime `.build/runtime-shell`. The development compiler is Homebrew LLVM
-22.1.8, as release CI uses. Every configure passes the ccache launchers; a cold
+23.1.7, as release CI uses. Every configure passes the ccache launchers; a cold
 toolkit build without them takes about twenty minutes.
 
 ```sh
 /Users/ultimussecundai/.local/bin/m4build -- sh -c '
   D=$HOME/Developer/PlaysuiteDependencies/toolkit-dogfood
-  export PATH=/opt/homebrew/opt/llvm@22/bin:/opt/homebrew/bin:$PATH
+  export PATH=/opt/homebrew/opt/llvm@23/bin:/opt/homebrew/bin:$PATH
   export CC=clang CXX=clang++ OBJCXX=clang++ CCACHE_BASEDIR=$PWD CCACHE_COMPILERCHECK=content
-  export GUI_FORMS_LLVM_RUNTIME=$D/toolchain/llvm-22.1.8-macos14
+  export GUI_FORMS_LLVM_RUNTIME=$D/toolchain/llvm-23.1.7-macos14
   cmake -S . -B .build/app-dogfood -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_TOOLCHAIN_FILE=$D/gui_forms/cmake/llvm22.cmake \
+    -DCMAKE_TOOLCHAIN_FILE=$D/gui_forms/cmake/llvm.cmake \
     -DGAMES_TOOLKIT_SOURCE_DIR=$D/gui_forms -DGAMES_RUNTIME_ASSET_DIR=$PWD/.build/runtime-shell \
     -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache \
     -DGUI_FORMS_SKIA_PREBUILT=ON -DGUI_FORMS_SKIA_OUT=$D/skia-out &&
