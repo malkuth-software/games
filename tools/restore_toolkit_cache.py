@@ -20,12 +20,13 @@ from pathlib import Path
 
 from package_common import TOOLKIT_REVISION
 
-# SHA-256 of each archive in release build-<TOOLKIT_REVISION>.
-DIGESTS = {
-    "linux-arm64": "65443b9035375c15e2703958afe052401470fe45ff834b1918fb247b2b50e8f0",
-    "linux-x64": "53546e08de59d6d33fc294f2d927aeea56e0d991ab30099601c453931af33094",
-    "macos-arm64": "fa2aad3c1fe492b5ab0550c3f075b2616cf7270bc3699175be4e93b9b527f63c",
-    "windows-x64": "af328c744efec15f2c9ae5e5294dce7f1e8357c37e6a4882dadbf30ef754a4a7",
+# SHA-256 of each archive in release build-<TOOLKIT_REVISION> (GitHub's asset
+# digests of build-9eac1f3).
+DIGESTS: dict[str, str] = {
+    "linux-x64": "7e7defa1c07ebfdb91718085d420f0f2fc6f0094fb9bc0973ec74e9f3e4df696",
+    "linux-arm64": "2b6373c270d83123a142cf4593d0f7826c296cc98e21b1d45b1e790eb950070f",
+    "macos-arm64": "5454249b484096c3905bcfb3095a6cd9afd48e9743f22d062fb02b080e3d427f",
+    "windows-x64": "3092e272a764ba427cda49d501b1a6da0b3cf025a943d1c0f4a87f1e7a34ab7a",
 }
 RUNTIME = Path(".build/toolchain/llvm-22.1.8-macos14")
 

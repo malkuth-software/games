@@ -68,7 +68,7 @@ jobs:
         include:
           - runner: windows-2022
             platform: windows-x64
-            shell: 'msys2 {0}'
+            shell: bash
           - runner: macos-15
             platform: macos-arm64
             shell: bash
@@ -93,22 +93,23 @@ jobs:
         if: runner.os == 'Windows'
         with:
           python-version: '3.14'
-      # GUI.Forms publishes the MSYS2 tree its cache was compiled with (the harness's
-      # windows_toolchain.json names it; projects/games.toml reads GUI.Forms' releases).
-      # Restoring it avoids the MSYS2 mirrors and guarantees the compiler the cache
-      # needs; without a published tree the job stops rather than install another.
-      - name: Restore GUI.Forms' Windows toolchain
+      # The Windows tools the harness pins (harness/windows_toolchain.json: LLVM
+      # 22.1.8's, CMake's, Ninja's and ccache's own release archives), checked by
+      # sha256 and put on PATH; the steps run on the runner's Git Bash.
+      - name: Restore the pinned Windows tools
         if: runner.os == 'Windows'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python template_harness/harness/windows_toolchain.py restore
+        uses: ./template_harness/.github/actions/windows-tools
       # GUI.Forms' LLVM 22 contract, as in the application workflow.
       - name: Select Windows compiler
         if: runner.os == 'Windows'
         run: |
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
+      # Windows compiles on STXlib's own runtime, not the runner's Visual C++
+      # STL and Windows SDK (.github/actions/windows-own-runtime).
+      - name: Build the own Windows runtime
+        if: runner.os == 'Windows'
+        uses: ./.github/actions/windows-own-runtime
       - name: Install macOS LLVM 22 compiler
         if: runner.os == 'macOS'
         run: |
@@ -181,15 +182,25 @@ jobs:
           path: |
             .build/fetch/*-src
             .build/fetch/*-subbuild
-          key: fetch-v1-${{ matrix.platform }}-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'tests/portable_*/CMakeLists.txt', 'gui_forms/cmake/Audio.cmake') }}
-          restore-keys: fetch-v1-${{ matrix.platform }}-
+            # GUI.Forms' own pins (gui_forms_stx at stx.lock's commit, ...) move with
+            # gui_forms.lock; a restored older checkout lacks the new commit, and
+            # FETCHCONTENT_UPDATES_DISCONNECTED refuses to fetch it.
+            !.build/fetch/gui_forms_*-src
+            !.build/fetch/gui_forms_*-subbuild
+          key: fetch-v2-${{ matrix.platform }}-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'tests/portable_*/CMakeLists.txt', 'gui_forms/cmake/Audio.cmake') }}
+          restore-keys: fetch-v2-${{ matrix.platform }}-
       - name: Configure source-only audio consumer tests
         run: >-
           cmake -S tests/portable_audio -B build/audio -G Ninja
           -DCMAKE_BUILD_TYPE=Release -DGUI_FORMS_BUILD_TESTS=ON
           -DGAMES_AUDIO_SOURCE_DIR="$PWD/gui_forms"
-          -DCMAKE_TOOLCHAIN_FILE="$PWD/gui_forms/cmake/llvm22.cmake"
+          ${WINDOWS_TOOLCHAIN_OPTIONS:--DCMAKE_TOOLCHAIN_FILE=$PWD/gui_forms/cmake/llvm22.cmake}
           -DFETCHCONTENT_BASE_DIR="$PWD/.build/fetch" -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
           -DGAMES_AUDIO_ASSET_DIR="$PWD/build/runtime"
       - name: Build shared audio and game adapters
         run: cmake --build build/audio --parallel 4
+      # The build read only the own runtime: its #include search list, every
+      # link command and link map, and every program's and DLL's imports.
+      - name: Prove the Windows build read only the own runtime
+        if: runner.os == 'Windows'
+        run: python gui_forms/tools/own_runtime.py evidence --build build/audio --dlls build/audio

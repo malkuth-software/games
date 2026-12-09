@@ -102,7 +102,8 @@ def main():
     parser.add_argument("--toolkit", type=Path, required=True, help="installed GUI.Forms SDK prefix")
     # The packaged source commit; this checkout's HEAD through git when omitted.
     parser.add_argument("--source-revision", help="source commit recorded in package-manifest.json")
-    parser.add_argument("--runtime-dir", type=Path, required=True)
+    # A further directory to take imported DLLs from; the build and its toolkit tree are always read.
+    parser.add_argument("--runtime-dir", type=Path)
     parser.add_argument("--output", type=Path, default=Path("dist"))
     parser.add_argument("--installer", action="store_true")
     args = parser.parse_args()
@@ -112,7 +113,7 @@ def main():
     executable = bundle / "games.exe"
     shutil.copy2(args.build / "games.exe", executable)
     candidates = {}
-    for directory in (args.build, args.build / "toolkit", args.runtime_dir):
+    for directory in (args.build, args.build / "toolkit") + ((args.runtime_dir,) if args.runtime_dir else ()):
         for path in directory.glob("*.dll"):
             candidates.setdefault(path.name.lower(), path)
     pending = [executable]
@@ -122,7 +123,7 @@ def main():
         if binary.name.lower() in inspected:
             continue
         inspected.add(binary.name.lower())
-        imports = subprocess.check_output(["objdump", "-p", str(binary)], text=True)
+        imports = subprocess.check_output(["llvm-objdump", "-p", str(binary)], text=True)
         for name in re.findall(r"DLL Name:\s*(\S+)", imports):
             key = name.lower()
             if key in SYSTEM or key.startswith(("api-ms-win-", "ext-ms-win-")):
@@ -134,7 +135,7 @@ def main():
                 shutil.copy2(candidates[key], target)
             pending.append(target)
     for binary in bundle.iterdir():
-        subprocess.run(["strip", "--strip-unneeded", str(binary)], check=True)
+        subprocess.run(["llvm-strip", "--strip-unneeded", str(binary)], check=True)
     copy_resources(args.build, args.toolkit, bundle)
     runtime_notices = bundle / "licenses/runtime"
     runtime_notices.mkdir()

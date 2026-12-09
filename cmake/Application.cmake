@@ -60,8 +60,10 @@ endif()
 add_executable(games MACOSX_BUNDLE src/main.cpp src/dogfood.cpp)
 if(WIN32)
     set_target_properties(games PROPERTIES WIN32_EXECUTABLE TRUE)
-    if(MSVC)
-        target_link_options(games PRIVATE /ENTRY:mainCRTStartup)
+    # main() is the entry under the Windows GUI subsystem: cl's and clang's windows-msvc
+    # drivers alike (clang on the own runtime is not MSVC to CMake but links with lld-link).
+    if(MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC" OR CMAKE_CXX_COMPILER_TARGET MATCHES "windows-msvc")
+        target_link_options(games PRIVATE "LINKER:/ENTRY:mainCRTStartup")
     endif()
 endif()
 target_link_libraries(games PRIVATE game_ui)
