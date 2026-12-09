@@ -7,6 +7,8 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <memory>
+#include <string_view>
 using namespace games;
 
 static std::shared_ptr<gf::Control> find_control(gf::Control& root, const std::string& id) {
@@ -47,7 +49,40 @@ int main() {
         const std::shared_ptr<ShelfRows> rows =
             std::dynamic_pointer_cast<ShelfRows>(find_control(*shelf, "shelf.rows"));
         assert(rows);
-        assert((*rows).children().size() == entries.size() + 2); // every box and two arrows
+        assert((*rows).children().size() == entries.size()); // every box
+        // The shelf's scene stands over the shelves and takes no pointer; the two arrows
+        // come after it, so the window paints them above it.
+        {
+            std::size_t at = 0, scene_at = 0, rows_at = 0, up_at = 0, down_at = 0;
+            std::shared_ptr<gf::Control> scene, up_arrow, down_arrow;
+            for (const std::shared_ptr<gf::Control>& child : (*shelf).children()) {
+                ++at;
+                const std::string_view id = (*child).stable_id().value();
+                if (id == "shelf.scene") {
+                    scene_at = at;
+                    scene = child;
+                } else if (id == "shelf.rows") {
+                    rows_at = at;
+                } else if (id == "shelf.rows.up") {
+                    up_at = at;
+                    up_arrow = child;
+                } else if (id == "shelf.rows.down") {
+                    down_at = at;
+                    down_arrow = child;
+                }
+            }
+            assert(scene && up_arrow && down_arrow);
+            assert(rows_at < scene_at && scene_at < up_at && scene_at < down_at);
+            assert((*scene).hit_test_transparent.read());
+            assert((*scene).committed_arranged_bounds().width == size.width);
+            // The arrows hover beside the boxes, inside the shelves' area.
+            const gf::Rect area = (*rows).committed_arranged_bounds();
+            for (const std::shared_ptr<gf::Control>& arrow_control : {up_arrow, down_arrow}) {
+                const gf::Rect arrow = (*arrow_control).committed_arranged_bounds();
+                assert(arrow.width > 0 && arrow.x >= area.x && arrow.right() <= area.right() + .01);
+                assert(arrow.y >= area.y && arrow.bottom() <= area.bottom() + .01);
+            }
+        }
         // The credits live in help now; the shelf gives their room to the games.
         assert(!find_control(*shelf, "shelf.credits"));
         const std::shared_ptr<gf::Control> music = find_control(*shelf, "shelf.music");
@@ -102,10 +137,10 @@ int main() {
         assert((*shelf).selection() == first);
         assert_revealed(*box(*shelf, first), *rows);
         // The side arrows: dimmed toward an end with no more shelf; a press moves a shelf.
-        const std::shared_ptr<gf::Button> up =
-            std::dynamic_pointer_cast<gf::Button>(find_control(*shelf, "shelf.rows.up"));
-        const std::shared_ptr<gf::Button> down =
-            std::dynamic_pointer_cast<gf::Button>(find_control(*shelf, "shelf.rows.down"));
+        const std::shared_ptr<ShelfArrow> up =
+            std::dynamic_pointer_cast<ShelfArrow>(find_control(*shelf, "shelf.rows.up"));
+        const std::shared_ptr<ShelfArrow> down =
+            std::dynamic_pointer_cast<ShelfArrow>(find_control(*shelf, "shelf.rows.down"));
         assert(up && down && (*up).visible.read() && (*down).visible.read() && !(*up).enabled.read());
         assert((*down).enabled.read() == (*rows).scrollable());
         if ((*rows).scrollable()) {

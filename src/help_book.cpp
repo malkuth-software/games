@@ -274,8 +274,10 @@ void HelpBook::initialize_control_tree() {
     (*pages_).card_moved = std::bind_front(&HelpBook::place_card, this);
     card_ = gf::make_control<gf::BusinessCard>(gf::StableId("help.business-card"),
                                                 gf::BusinessCardPresentation::page);
-    // Shown once the pages have placed it.
+    // Shown once the pages have placed it. The book is an overlay, and a child on the content
+    // plane is drawn under it: the card lies on the overlay plane with the book's other parts.
     (*card_).visible = false;
+    (*card_).set_paint_plane(gf::PaintPlane::overlay);
     gf::on((*card_).open_requested(), *this, &HelpBook::card_clicked);
     band_ = gf::make_control<HeadingBand>(gf::StableId("help.heading-band"));
     close_ = gf::make_control<HelpGlyph>(gf::StableId("help.close"), "×");

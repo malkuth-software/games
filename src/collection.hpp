@@ -31,6 +31,23 @@ class Collection final : public gf::Control, public HelpHost {
     static constexpr bool initialize_tree_after_construction = true;
     void initialize_control_tree();
     void arrange(gf::Rect bounds) override;
+    // Places the capsule again at an end of its motion (the tick calls it): in a game
+    // without a rail only the capsule's slot and the release regions change, so nothing
+    // else is laid out; a rail follows the capsule's height, so a railed game (or the
+    // shelf) lays the shell out.
+    void place_capsule();
+    // A layout boundary: the shell places every child from its own arrange (the game views
+    // whole, the capsule at its placement), never from a child's measure, so a child's
+    // measure change lays out that child, not the table.
+    [[nodiscard]] bool sizes_children_from_content() const noexcept override {
+        return false;
+    }
+    // Its size is the window's, never its children's: a child's layout mark (the capsule's
+    // arrange in each frame of its motion) stops here as an arrange, and measures nothing
+    // above the child.
+    [[nodiscard]] bool size_depends_on_content() const noexcept override {
+        return false;
+    }
     void on_paint(gf::Painter& painter, gf::Rect damage) override;
     void on_pointer_preview(gf::PointerEvent& event) override;
     void on_key_preview(gf::KeyEvent& event) override;
@@ -85,7 +102,11 @@ class Collection final : public gf::Control, public HelpHost {
     // capsule is made, released in ~Collection; the capsule copies its number.
     CapsuleTitleFamily title_family_;
     static void write_remark(void* context, std::string& remark);
-    void declare_release_regions(gf::Rect capsule, gf::Rect help_link);
+    // `origin` is the shell's window position, read where its layout is current (arrange).
+    void declare_release_regions(gf::Point origin, gf::Rect capsule, gf::Rect help_link);
+    // The shell's window position at its last arrange: place_capsule reads no window
+    // geometry while it writes, which would lay out the window before the write ends.
+    gf::Point release_origin_{};
     SettingsObservation masters_{};
     bool music_shown_ = true, sound_shown_ = true, reduced_shown_ = false;
     ModuleContext modules_;

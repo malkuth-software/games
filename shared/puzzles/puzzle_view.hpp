@@ -6,6 +6,7 @@
 #include "gui_forms/paint_framebuffer.hpp"
 #include "gui_forms/resources.hpp"
 #include "gui_forms/timer.hpp"
+#include "paced_frames.hpp"
 #include "gui_forms/events/key_events/key_events.hpp"
 #include "kitten.hpp"
 #include "gem_art.hpp"
@@ -54,6 +55,12 @@ class PuzzleView final : public gf::Control, public CommandSource {
     bool scripted_action(std::string_view action);
     bool development = false;
     PuzzleGame game;
+    // Gems and Untangle: how many times scene part `part` (0 the scenery, 1 the animation,
+    // 2 the foreground text) has run its paint routine, which runs only when GUI.Forms
+    // records the part's retained chunk again; drawing a retained chunk runs no control code.
+    [[nodiscard]] std::uint64_t scene_part_recordings(int part) const {
+        return scene_part_recordings_[static_cast<std::size_t>(part)];
+    }
 
   private:
     void pointer_move(gf::MouseEventArgs& e);
@@ -68,8 +75,9 @@ class PuzzleView final : public gf::Control, public CommandSource {
     friend struct PuzzleFramebufferTest;
     friend struct PuzzleGemDamageTest;
     std::array<std::shared_ptr<gf::Control>, 3> scene_parts_;
+    std::array<std::uint64_t, 3> scene_part_recordings_{};
     void refresh_scene();
-    void invalidate_static_scene();
+    void invalidate_static_scene(gf::Rect area);
     void present_framebuffer(gf::Rect damage);
     // The same for several separate areas, each restored and painted on its own and published
     // as one frame: a cat and a few frosted pegs far apart are not one box over the board.
@@ -143,7 +151,11 @@ class PuzzleView final : public gf::Control, public CommandSource {
     std::vector<std::byte> static_pixels_;
     gf::Size framebuffer_size_{};
     double framebuffer_scale_ = 0;
+    // The whole still scene is to be painted again (a new size, a new game, a panel).
     bool static_pixels_dirty_ = true;
+    // The part of the still scene that changed (a moved peg's threads, a shake), in view
+    // units: painted again there only, and published with the frame's own areas.
+    gf::Rect static_dirty_area_{};
     bool direct_ = false;
     // The live surface holds a complete frame, so a new one need copy only what changed;
     // device pixels a refused write lease left unpublished, to copy with the next frame.
@@ -164,7 +176,7 @@ class PuzzleView final : public gf::Control, public CommandSource {
     std::array<std::shared_ptr<gf::Button>, 9> buttons_;
     std::shared_ptr<gf::TextBox> name_;
     std::vector<gf::SubscriptionToken> subscriptions_;
-    std::unique_ptr<gf::Timer> timer_;
+    std::unique_ptr<games::PacedFrames> timer_;
     gf::ImageId image_{}, nature_{}, curator_{};
     gf::Size image_size_{};
     PuzzleRaster raster_;
@@ -257,6 +269,7 @@ class PuzzleView final : public gf::Control, public CommandSource {
     // A changed area of the gem layer (device pixels) in points.
     [[nodiscard]] gf::Rect gem_change_rect(render::Rect device_area) const;
     std::chrono::steady_clock::time_point fx_clock_{};
+    gf::FrameTime step_time_{};  // the display time of the tick being run (on_live_tick)
     std::uint32_t fx_seed_ = 0x9E3779B9u;
     double shake_ = 0, callout_life_ = 0;
     std::string callout_;
@@ -285,6 +298,21 @@ class PuzzleView final : public gf::Control, public CommandSource {
     gf::FrameTime animation_start_{}, clock_start_{};
     double animation_duration_ = 0;
     std::array<int, 4> guess_{};
+    // What a press can change of what the view shows: pointer_down republishes the scene
+    // only when this differs after the press, so no branch has to remember to say so.
+    struct ShownState {
+        PuzzleState state;
+        std::string message;
+        int drag = -1, selection = 0, rotation = 0, palette = 1, gem_pick = -1, gem_hint = -1,
+            gem_hint_to = -1, frozen_nudge = -1;
+        bool flip = false, cat_carried = false, lifted = false, tray_turn = false;
+        DragSubject drag_subject = DragSubject::none;
+        std::array<int, 4> guess{};
+        std::array<int, 12> piece_rotation{};
+        std::array<bool, 12> piece_flip{};
+    };
+    [[nodiscard]] ShownState shown_state() const;
+    [[nodiscard]] static bool same_shown(const ShownState& left, const ShownState& right);
     std::array<int, 96> before_swap_{};
     std::vector<gf::Rect> cells_;
     std::array<gf::Rect, 21> clues_{};
@@ -292,7 +320,12 @@ class PuzzleView final : public gf::Control, public CommandSource {
     void on_attached_to_window() override;
     void on_detaching_from_window(gf::SurfaceRoot&) noexcept override;
     void action(gf::ButtonBase& button);
+    // The paced frame's step: steps the board to the frame's display time (tick).
+    void on_live_tick();
+    // One step of the board, at motion_now(); tests call it directly.
     void tick();
+    // The display time of the tick being run, else the clock.
+    [[nodiscard]] gf::FrameTime motion_now() const;
     void render();
     void request_render();
     void fit_raster();

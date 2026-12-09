@@ -113,7 +113,7 @@ jobs:
       - name: Install macOS LLVM 22 compiler
         if: runner.os == 'macOS'
         run: |
-          brew install ninja llvm@22 lld@22
+          brew install ninja llvm@22
           echo "$(brew --prefix llvm@22)/bin" >> "$GITHUB_PATH"
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"

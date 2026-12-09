@@ -6,6 +6,7 @@ from pathlib import Path
 import plistlib
 import re
 import shutil
+import stat
 import subprocess
 from package_common import (BUNDLE_IDENTIFIER, ROOT, copy_resources, project_version,
                             write_manifest)
@@ -46,6 +47,11 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     app = output / "PlaySuite.app"
     shutil.copytree(source_app, app)
+    # The build copied the SDK's fonts and notices into the bundle with their modes; an SDK
+    # installed read-only (0444) leaves them unwritable, and copy_resources rewrites them.
+    for copied in app.rglob("*"):
+        if copied.is_file() and not copied.is_symlink():
+            copied.chmod(copied.stat().st_mode | stat.S_IWUSR)
     executable = app / "Contents/MacOS/games"
     original_executable = source_app / "Contents/MacOS/games"
     frameworks = app / "Contents/Frameworks"

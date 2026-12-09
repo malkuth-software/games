@@ -88,7 +88,7 @@ KoiView::KoiView(gf::StableId id, Options opt) : gf::Control(std::move(id)), opt
 
 void KoiView::on_attached_to_window() {
     audio_start(asset_dir());
-    timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(16));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     subs_.push_back((*timer_).tick().subscribe(*this, gf::Delegate<>::bind<KoiView, &KoiView::tick>(*this)));
     last_ = std::chrono::steady_clock::now();
     (*timer_).start();
@@ -599,9 +599,11 @@ bool KoiView::visual_work() const {
 }
 
 void KoiView::tick() {
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(surface_);
     if (!visible.read() || !cab_front_) { if (timer_) (*timer_).stop(); return; }
     const bool was_moving = visual_work();
-    const auto now = std::chrono::steady_clock::now();
+    const std::chrono::steady_clock::time_point now = (*timer_).display_time();
     const double rdt = std::clamp(std::chrono::duration<double>(now - last_).count(), 0.0, .1);
     last_ = now;
     ++ticks_;

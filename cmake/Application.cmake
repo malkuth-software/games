@@ -35,7 +35,7 @@ target_link_libraries(vendor_game_ui ${module_link_scope} ${GAMES_MODULE_LIBRARI
     game_audio_adapters game_text_frames game_felt game_table_art game_wood GUIForms::Application)
 target_compile_definitions(vendor_game_ui INTERFACE _USE_MATH_DEFINES)
 add_library(game_ui ${GAMES_MODULE_SOURCES} "${GAMES_CATALOG_DIR}/game_registry.cpp" shared/cards/table.cpp shared/cards/dealer.cpp src/presentation.cpp shared/puzzles/puzzle_view.cpp shared/puzzles/gem_art.cpp src/collection.cpp
-    games/sudoku/src/sudoku_view.cpp src/suite.cpp src/text_sprites.cpp src/shelf.cpp src/capsule.cpp src/capsule_title_face.cpp shared/puzzles/kitten.cpp
+    games/sudoku/src/sudoku_view.cpp src/suite.cpp src/text_sprites.cpp src/shelf.cpp src/shelf_scene.cpp src/capsule.cpp src/capsule_title_face.cpp shared/puzzles/kitten.cpp
     src/help_book.cpp src/help_content.cpp src/card_remarks.cpp src/settings_sheet.cpp
     src/suite_model.cpp src/paper_sheet.cpp)
 target_include_directories(game_ui PUBLIC src PRIVATE shared/felt)
@@ -43,6 +43,10 @@ target_include_directories(game_ui PUBLIC src PRIVATE shared/felt)
 # generates from controls/command-capsule.control. capsule.hpp includes the generated header,
 # so every target that includes it (the tests) sees the generated directory.
 gui_forms_add_control(game_ui controls/command-capsule.control CLASS CommandCapsuleControl NAMESPACE games)
+# The shelf's scroll arrows are a composite too (owner ruling, 2026-12-04): ShelfArrow
+# (src/shelf.hpp) derives from the class generated from controls/shelf-arrow.control, which
+# tools/make_shelf_arrow.py writes from the candy outline.
+gui_forms_add_control(game_ui controls/shelf-arrow.control CLASS ShelfArrowControl NAMESPACE games)
 target_include_directories(game_ui PUBLIC "${CMAKE_CURRENT_BINARY_DIR}/gui_forms_controls")
 # The capsule title's app-loaded face (src/capsule_title_face.cpp) uses GUI.Forms' app-font
 # API (claude/app-fonts); with the option off the bundled fallback draws it.
@@ -162,6 +166,13 @@ add_executable(view_input_tests tests/view_input_tests.cpp)
 target_link_libraries(view_input_tests PRIVATE game_ui)
 add_test(NAME view_input COMMAND view_input_tests)
 set_tests_properties(view_input PROPERTIES ENVIRONMENT "GAMES_ASSET_DIR=${GAMES_RUNTIME_ASSET_DIR}")
+# A pacer-driven view (src/paced_frames.hpp) entering play from a title with no input keeps
+# publishing while its frames are reported shown; unreported, it rests and resumes on a report.
+add_executable(paced_frames_tests tests/paced_frames_tests.cpp)
+target_include_directories(paced_frames_tests PRIVATE src)
+target_link_libraries(paced_frames_tests PRIVATE GUIForms::Application)
+add_test(NAME paced_frames COMMAND paced_frames_tests)
+set_tests_properties(paced_frames PROPERTIES TIMEOUT 60)
 set(collection_fixture_available TRUE)
 foreach(required solitaire spider freecell hearts sudoku gems cube untangle atomprobe fourpegs switchbox solve eggy koikoi parrots liarsdice penthesheep zenconstruction)
     if(NOT required IN_LIST GAMES_MODULE_IDS)
@@ -199,6 +210,11 @@ endforeach()
 add_executable(raster_bench tools/raster_bench.cpp)
 target_link_libraries(raster_bench PRIVATE game_ui)
 
+# The shelf's scene: laying its layers into a frame and the buffers' ages (src/shelf_scene.cpp).
+add_executable(shelf_scene_tests tests/shelf_scene_tests.cpp src/shelf_scene.cpp)
+target_include_directories(shelf_scene_tests PRIVATE src)
+add_test(NAME shelf_scene COMMAND shelf_scene_tests)
+set_tests_properties(shelf_scene PROPERTIES TIMEOUT 60)
 add_executable(shelf_help_tests tests/shelf_help_tests.cpp)
 target_link_libraries(shelf_help_tests PRIVATE game_ui)
 add_test(NAME shelf_help COMMAND shelf_help_tests)
@@ -212,6 +228,14 @@ gui_forms_add_theme(playsuite_theme_tests themes/playsuite FUNCTION playsuite_th
                     FORMS forms/playsuite.form)
 add_test(NAME playsuite_theme COMMAND playsuite_theme_tests)
 set_tests_properties(playsuite_theme PROPERTIES ENVIRONMENT "GAMES_ASSET_DIR=${GAMES_RUNTIME_ASSET_DIR}")
+# The capsule's glyphs and the shelf's arrows before and after they became GUI.Forms native,
+# drawn windowless side by side; `native_capsule_capture_tests <directory>` writes the PNGs.
+add_executable(native_capsule_capture_tests tests/native_capsule_capture_tests.cpp)
+target_link_libraries(native_capsule_capture_tests PRIVATE game_ui)
+gui_forms_add_theme(native_capsule_capture_tests themes/playsuite FUNCTION playsuite_theme NAMESPACE games
+                    FORMS forms/playsuite.form)
+add_test(NAME native_capsule_capture COMMAND native_capsule_capture_tests)
+set_tests_properties(native_capsule_capture PROPERTIES ENVIRONMENT "GAMES_ASSET_DIR=${GAMES_RUNTIME_ASSET_DIR}")
 # The held-key query the steering games read (games::key_held): focus, release, deactivation.
 add_executable(held_keys_tests tests/held_keys_tests.cpp)
 target_link_libraries(held_keys_tests PRIVATE game_ui)

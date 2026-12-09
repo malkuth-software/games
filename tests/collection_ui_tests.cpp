@@ -142,6 +142,22 @@ int main() {
         (*view).activate();
         static_cast<void>(window.paint(painter));
         PuzzleGame& game = (*view).game;
+        if ((game.kind == PuzzleKind::gems || game.kind == PuzzleKind::untangle) && (*view).board().x > 8) {
+            // A press on the background beside the board hits nothing and changes nothing, so
+            // it marks and publishes nothing (the class of the click that republished a whole
+            // game and repainted every control above it). The pointer arrives first, so that
+            // only the press and the release are measured.
+            const gf::Point beside{(*view).board().x * .5, (*view).board().y + (*view).board().height * .5};
+            point(window, *view, gf::PointerAction::move, beside);
+            window.perform_layout();
+            static_cast<void>(window.take_damage());
+            static_cast<void>(window.paint(painter));
+            static_cast<void>(window.take_damage());
+            point(window, *view, gf::PointerAction::down, beside);
+            point(window, *view, gf::PointerAction::up, beside);
+            window.perform_layout();
+            assert(window.take_damage().empty());
+        }
         if (game.kind == PuzzleKind::gems) {
             std::array<int, 96> before = game.state.grid;
             int a = 0, b = 1;
@@ -342,6 +358,72 @@ int main() {
             assert(gf::admit_font(font, gf::FontContext::factory_bundle).family == gf::FontFamilyId{});
 #endif
             assert((*title).visible.read() && (*title).arranged_bounds().x > (*button(*capsule, "capsule.back")).arranged_bounds().x);
+        }
+        {
+            // Retained mode: between its ends the capsule's opening lays out the capsule alone,
+            // never the shell or the game below it (the class: an animation laying out the
+            // table every frame). Only the ends place the capsule again.
+            CommandCapsule& pill = *std::static_pointer_cast<CommandCapsule>(capsule);
+            pill.fold();
+            (*collection).invalidate(gf::Dirty::layout);
+            window.perform_layout();
+            // An end places the capsule again, as the app's tick does: the capsule's slot
+            // alone, never the shell (its arrange would be one more control arranged).
+            assert(pill.step(.02, true, false) == CommandCapsule::Step::end);
+            {
+                const gf::MetricsSnapshot before = window.metrics_snapshot();
+                (*collection).place_capsule();
+                window.perform_layout();
+                const gf::MetricsSnapshot after = window.metrics_snapshot();
+                assert(after.controls_measured == before.controls_measured);
+                assert(after.controls_arranged - before.controls_arranged <= 1U + pill.children().size());
+            }
+            // A frame paints the pill; it lays out only when the pill reaches a button's slot
+            // (the class: a layout pass per animation frame).
+            int painted_only = 0;
+            for (int frame = 0; frame < 8; ++frame) {
+                const gf::MetricsSnapshot before = window.metrics_snapshot();
+                assert(pill.step(.004, true, false) == CommandCapsule::Step::frame);
+                const gf::Dirty marks = pill.frame_marks();
+                pill.invalidate(marks);
+                window.perform_layout();
+                const gf::MetricsSnapshot after = window.metrics_snapshot();
+                assert(after.controls_measured == before.controls_measured);
+                assert(after.controls_arranged - before.controls_arranged <= 1U + pill.children().size());
+                if ((marks & gf::Dirty::arrange) == gf::Dirty::none) {
+                    assert(after.arrange_passes == before.arrange_passes);
+                    painted_only = painted_only + 1;
+                }
+            }
+            assert(painted_only > 0);
+            // The motion settles open: every slot the open pill holds is placed, the shell's
+            // settings switch (the last slot) included (the class: a command missing on a
+            // game's first open and shown on its reopen, as the opened capsule kept its
+            // slot and was never arranged at rest).
+            CommandCapsule::Step settled = CommandCapsule::Step::frame;
+            for (int frame = 0; frame < 400 && settled != CommandCapsule::Step::end; ++frame) {
+                settled = pill.step(.02, true, false);
+                if (settled == CommandCapsule::Step::frame) {
+                    pill.invalidate(pill.frame_marks());
+                    window.perform_layout();
+                }
+            }
+            assert(settled == CommandCapsule::Step::end && pill.open());
+            (*collection).place_capsule();
+            window.perform_layout();
+            int placed = 0;
+            for (const std::shared_ptr<gf::Control>& part : pill.children()) {
+                if (!std::dynamic_pointer_cast<SuiteButton>(part))
+                    continue;
+                const gf::Rect at = (*part).arranged_bounds();
+                assert(at.width > 0 && at.height > 0);
+                placed = placed + 1;
+            }
+            assert(placed > 0 && button(*capsule, "capsule.settings"));
+            assert((*button(*capsule, "capsule.settings")).arranged_bounds().width > 0);
+            pill.fold();
+            (*collection).invalidate(gf::Dirty::layout);
+            window.perform_layout();
         }
         {
             // A real click, through the window's hit test (not an accessibility press), reaches a

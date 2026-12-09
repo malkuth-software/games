@@ -22,6 +22,7 @@
 #include "gui_forms/basic_controls.hpp"
 #include "gui_forms/drag/drag_tracker/drag_tracker.hpp"
 #include "gui_forms/timer.hpp"
+#include "paced_frames.hpp"
 #include "gui_forms/events/key_events/key_events.hpp"
 
 #include <chrono>
@@ -97,7 +98,7 @@ class SceneView : public gf::Control, public games::CommandSource {
     SoundDesk sound_{};
     render::PixelSurface pixels_{};  // the window's live buffers, in their own byte order
     bool pixels_attached_{};         // presented through this control's window
-    std::unique_ptr<gf::Timer> timer_{};
+    std::unique_ptr<games::PacedFrames> timer_{};
     std::vector<gf::SubscriptionToken> subscriptions_{};
     std::chrono::steady_clock::time_point last_tick_{};
     std::chrono::steady_clock::time_point last_arrange_{};

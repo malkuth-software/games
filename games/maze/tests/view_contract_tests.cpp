@@ -36,7 +36,7 @@ int main(int argc,char** argv) {
         const std::uint64_t quiet_callbacks=(*view).timer_callbacks();
         const gui_forms::FrameTime quiet_until=gui_forms::FrameClock::now()+std::chrono::milliseconds(200);
         while (gui_forms::FrameClock::now()<quiet_until) {
-            static_cast<void>(window.poll_frame_schedule(gui_forms::FrameClock::now()));
+            static_cast<void>(kit::contract_pump(window));
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
         kit::contract_require((*view).published_frames()==quiet_frames && (*view).timer_callbacks()==quiet_callbacks,
@@ -73,7 +73,7 @@ int main(int argc,char** argv) {
             walking.set_active(true); walking.perform_layout();
             const gui_forms::FrameTime until=gui_forms::FrameClock::now()+std::chrono::seconds(6);
             while (gui_forms::FrameClock::now()<until && (*walker).steps_walked()==0) {
-                static_cast<void>(walking.poll_frame_schedule(gui_forms::FrameClock::now()));
+                static_cast<void>(kit::contract_pump(walking));
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
             }
             kit::contract_require((*walker).steps_walked()>0,"the passive player walks the untouched maze");
@@ -81,13 +81,13 @@ int main(int argc,char** argv) {
             walking.set_active(false);
             gui_forms::FrameTime until_still=gui_forms::FrameClock::now()+std::chrono::milliseconds(800);
             while (gui_forms::FrameClock::now()<until_still) {   // the step under way finishes
-                static_cast<void>(walking.poll_frame_schedule(gui_forms::FrameClock::now()));
+                static_cast<void>(kit::contract_pump(walking));
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
             }
             const int stood=(*walker).steps_walked();
             until_still=gui_forms::FrameClock::now()+std::chrono::seconds(2);
             while (gui_forms::FrameClock::now()<until_still) {
-                static_cast<void>(walking.poll_frame_schedule(gui_forms::FrameClock::now()));
+                static_cast<void>(kit::contract_pump(walking));
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
             }
             kit::contract_require((*walker).steps_walked()==stood,"an inactive window stops the passive player");

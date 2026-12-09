@@ -96,7 +96,7 @@ double TableView::rand01() {
 
 void TableView::on_attached_to_window() {
     audio_start(asset_dir());
-    timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(33));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     subs_.push_back((*timer_).tick().subscribe(*this, gf::Delegate<>::bind<TableView, &TableView::tick>(*this)));
     last_ = std::chrono::steady_clock::now();
     (*timer_).start();
@@ -603,8 +603,10 @@ void TableView::pose_birds(double dt) {
 }
 
 void TableView::tick() {
-    if (!visible.read() || !cab_front_) { last_ = std::chrono::steady_clock::now(); return; }
-    const auto now = std::chrono::steady_clock::now();
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(pixels_.live());
+    if (!visible.read() || !cab_front_) { last_ = (*timer_).display_time(); return; }
+    const std::chrono::steady_clock::time_point now = (*timer_).display_time();
     const double dt = std::clamp(std::chrono::duration<double>(now - last_).count(), 0.0, .25);
     last_ = now;
     ++ticks_;

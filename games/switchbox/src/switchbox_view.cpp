@@ -64,7 +64,7 @@ SwitchboxView::SwitchboxView(gf::StableId id, Options opt)
 
 void SwitchboxView::on_attached_to_window() {
     audio_start(asset_dir());
-    timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(33));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     subs_.push_back((*timer_).tick().subscribe(*this, gf::Delegate<>::bind<SwitchboxView, &SwitchboxView::tick>(*this)));
     subs_.push_back((*attached_window()).active_changed().subscribe(
         *this, gf::Delegate<bool>::bind<SwitchboxView, &SwitchboxView::cursor_active_changed>(*this)));
@@ -231,7 +231,9 @@ void SwitchboxView::persist() {
 }
 
 void SwitchboxView::tick() {
-    const auto now = std::chrono::steady_clock::now();
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(pixels_.live());
+    const std::chrono::steady_clock::time_point now = (*timer_).display_time();
     const double dt = std::clamp(std::chrono::duration<double>(now - last_).count(), 0.0, .25);
     last_ = now;
     ++ticks_;
@@ -328,6 +330,9 @@ void SwitchboxView::tick() {
     if (!game_text_) {
         game_text_ = std::make_unique<games::GameText>(
             std::filesystem::path(games::asset_directory()) / "fonts", "ComicNeue");
+        // Masks it finishes arm the clock: a frame waiting on text is drawn then.
+        if (timer_)
+            (*game_text_).set_wake((*timer_).wake());
     }
     if (!rendering_pending_) {
         capture_render_state();

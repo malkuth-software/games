@@ -2,6 +2,7 @@
 // Mowing in PlaySuite: the ambient engine's SceneView hosting the garden.
 #include "scene_view.hpp"
 
+#include "background_result.hpp"
 #include "grass_art.hpp"
 #include "sim.hpp"
 #include "yard.hpp"
@@ -28,6 +29,7 @@ class MowingScenery final : public ambient::Scenery {
 
     bool poll(ambient::SceneContext& context) override;
     [[nodiscard]] bool ready() const override;
+    bool wake_when_done(games::PacedFrames::Wake wake) override;
     [[nodiscard]] ambient::SceneSize size_for(int device_width, int device_height, double scale,
                                               ambient::Detail detail) const override;
     void resize(ambient::SceneSize size, bool settled) override;
@@ -59,10 +61,10 @@ class MowingScenery final : public ambient::Scenery {
     std::unique_ptr<Mowing> mowing_{};
     std::unique_ptr<Mowing> next_{};  // the garden waiting for its grass
     GrassArt art_{};
-    std::future<GrassArt> art_loading_{};
+    games::BackgroundResult<GrassArt> art_loading_{};
     // The props' and the mower's pictures for the present frame, made away from the
     // window's thread; until they are ready a frame leaves those out.
-    std::future<void> warming_{};
+    games::BackgroundResult<void> warming_{};
     Frame warmed_{};
     const Mowing* warmed_for_{};  // the garden they were made for
     void warm();

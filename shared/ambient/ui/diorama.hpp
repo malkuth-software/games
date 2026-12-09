@@ -8,6 +8,7 @@
 // The next scene loads and builds on workers while the current one keeps playing
 // and dims; it fades in once its first picture is ready.
 #include "archive.hpp"
+#include "background_result.hpp"
 #include "motion.hpp"
 #include "scenery.hpp"
 #include "stage.hpp"
@@ -85,6 +86,7 @@ class Diorama final : public Scenery {
 
     bool poll(SceneContext& context) override;
     [[nodiscard]] bool ready() const override;
+    bool wake_when_done(games::PacedFrames::Wake wake) override;
     [[nodiscard]] std::string failure() const override;
     void resize(SceneSize size, bool settled) override;
     void set_detail(Detail detail) override;
@@ -145,10 +147,10 @@ class Diorama final : public Scenery {
     std::uint32_t knocks_ = 0;  // T taps the glass somewhere new each time
     Showing shown_{};
     // The next scene: loading, then its first fixed layer, while the shown one plays.
-    std::future<std::unique_ptr<Bundle>> loading_{};
+    games::BackgroundResult<std::unique_ptr<Bundle>> loading_{};
     std::size_t loading_scene_{};
     Showing next_{};
-    std::future<FixedLayer> next_building_{};
+    games::BackgroundResult<FixedLayer> next_building_{};
     SceneSize next_size_{};
     std::string error_{};
     // The fade between scenes, timed on the wall clock so it also runs while paused.
@@ -157,7 +159,7 @@ class Diorama final : public Scenery {
     double fade_from_{1};
     std::vector<std::uint32_t> faded_{};
 
-    std::future<FixedLayer> building_{};
+    games::BackgroundResult<FixedLayer> building_{};
     SceneSize building_size_{};
     SceneSize wanted_{};
     bool settled_{};
@@ -168,7 +170,7 @@ class Diorama final : public Scenery {
     [[nodiscard]] int sway_samples_y() const;
     // The picture (the foliage, then the frame over it) is built on a worker while the
     // one in hand is shown; the result is the worker's processor seconds.
-    std::future<double> swaying_{};
+    games::BackgroundResult<double> swaying_{};
     double light_time_{};   // the animated light's clock; held under reduced motion
     double last_sway_{-1};  // scene time of the last foliage update
     std::vector<std::uint32_t> empty_{};

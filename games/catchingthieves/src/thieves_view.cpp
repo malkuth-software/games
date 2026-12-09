@@ -135,12 +135,19 @@ void ThievesView::grow_field(Season season) {
     join_field();
     field_ = std::make_unique<FieldWorker>();
     (*field_).season = season;
+    (*field_).wakes = static_cast<bool>(timer_);
+    (*field_).wake = worker_wake();
     (*field_).th = std::thread(&ThievesView::field_worker, field_.get());
+}
+
+games::PacedFrames::Wake ThievesView::worker_wake() const {
+    return timer_ ? (*timer_).wake() : games::PacedFrames::Wake{};
 }
 
 void ThievesView::field_worker(FieldWorker* worker) {
     (*worker).art = std::make_shared<const FieldArt>(make_field((*worker).season, &(*worker).cancel));
     (*worker).done = true;
+    (*worker).wake();
 }
 
 void ThievesView::join(std::unique_ptr<Worker>& w) {
@@ -158,7 +165,7 @@ void ThievesView::retire(std::unique_ptr<Worker>& w) {
 
 void ThievesView::on_attached_to_window() {
     audio_start(asset_dir());
-    timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(33));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     subs_.push_back((*timer_).tick().subscribe(*this, gf::Delegate<>::bind<ThievesView, &ThievesView::tick>(*this)));
     last_ = std::chrono::steady_clock::now();
     if (cab_front_ && visible.read()) (*timer_).start();
@@ -440,6 +447,8 @@ void ThievesView::start_gen(int tier) {
     retire(gen_);
     gen_ = std::make_unique<Worker>();
     (*gen_).tier = tier;
+    (*gen_).wakes = static_cast<bool>(timer_);
+    (*gen_).wake = worker_wake();
     (*gen_).th = std::thread(&ThievesView::generate_worker, gen_.get(), tier, seed_now() ^ rng_);
     request_frame();
 }
@@ -450,6 +459,7 @@ void ThievesView::generate_worker(Worker* worker, int tier, std::uint64_t seed) 
     std::lock_guard<std::mutex> lock((*worker).m);
     if (grown.ok && !stop.stop_requested()) (*worker).level = grown.entry;
     (*worker).done = true;
+    (*worker).wake();
 }
 
 bool ThievesView::same_position(const Board& x) const {
@@ -508,6 +518,8 @@ void ThievesView::start_hint() {
     join(hint_);
     hint_ = std::make_unique<Worker>();
     hint_for_ = board_.history();
+    (*hint_).wakes = static_cast<bool>(timer_);
+    (*hint_).wake = worker_wake();
     (*hint_).th = std::thread(&ThievesView::hint_worker, hint_.get(), board_);
     request_frame();
     say("Let me think...", kPaper);
@@ -520,6 +532,7 @@ void ThievesView::hint_worker(Worker* worker, Board board) {
     std::lock_guard<std::mutex> lock((*worker).m);
     (*worker).solve = result;
     (*worker).done = true;
+    (*worker).wake();
 }
 
 void ThievesView::poll_workers() {
@@ -788,9 +801,11 @@ void ThievesView::commit_queued_moves() {
 }
 
 void ThievesView::tick() {
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(pixels_.live());
     ++timer_callbacks_;
     if (!cab_front_ || !visible.read()) { if (timer_) (*timer_).stop(); return; }
-    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const std::chrono::steady_clock::time_point now = (*timer_).display_time();
     const double dt = std::clamp(std::chrono::duration<double>(now - last_).count(), 0.0, .25);
     last_ = now; t_ += dt;
     run_script(); poll_workers(); commit_queued_moves();
@@ -815,7 +830,11 @@ void ThievesView::tick() {
     if (!hidden && !garden_.r.rgb.empty() && !frame_.px.empty() && (render_dirty_ || animate)) {
         garden_.render(state, cab_reduced_ ? 0 : t_); compose(); publish(); render_dirty_ = false;
     }
-    const bool worker_pending = (hint_ && !(*hint_).done) || (gen_ && !(*gen_).done) || field_;
+    // A worker arms the clock when it is done; only one started before the view had a
+    // clock keeps it looking.
+    const bool worker_pending = (hint_ && !(*hint_).done && !(*hint_).wakes) ||
+                                (gen_ && !(*gen_).done && !(*gen_).wakes) || (field_ && !(*field_).wakes) ||
+                                (field_ && (*field_).done);
     const bool ongoing = animate || worker_pending || !queue_.empty() || !script_.empty() ||
                          message_t_ < 4.5 || audio_needs_tick();
     if (timer_) {

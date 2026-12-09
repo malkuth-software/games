@@ -11,6 +11,8 @@
 #include "gui_forms/basic_controls.hpp"
 #include "gui_forms/live_surface.hpp"
 #include "gui_forms/timer.hpp"
+#include "background_result.hpp"
+#include "paced_frames.hpp"
 #include "gui_forms/events/key_events/key_events.hpp"
 
 #include <chrono>
@@ -70,7 +72,8 @@ private:
     Level lvl_;
     Meadow m_;
     std::vector<Meadow> undo_;
-    std::future<Level> pending_;
+    // The next meadow, made in the background; its completion arms the clock.
+    games::BackgroundResult<Level> pending_;
     bool hinted_ = false;
     int hint_ = -1;
     Phase phase_ = Phase::loading;
@@ -85,7 +88,7 @@ private:
     Canvas frame_;
     render::PixelSurface pixels_;     // the window end: the small frame enlarged, and the text
     bool pixels_attached_ = false;
-    std::unique_ptr<gf::Timer> timer_;
+    std::unique_ptr<games::PacedFrames> timer_;
     std::vector<gf::SubscriptionToken> subs_;
     std::chrono::steady_clock::time_point last_t_{};
     double t_ = 0, save_t_ = 0;

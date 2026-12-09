@@ -86,8 +86,8 @@ class LiveMower final : public gui_forms::AudioGenerator {
 
 namespace {
 
-template <typename Result> bool finished(const std::future<Result>& future) {
-    const bool result = future.valid() && future.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+template <typename Result> bool finished(const games::BackgroundResult<Result>& work) {
+    const bool result = work.ready();
     return result;
 }
 
@@ -142,7 +142,7 @@ MowingScenery::~MowingScenery() {
 
 void MowingScenery::start_art(std::uint64_t seed) {
     cancel_.store(false);
-    art_loading_ = std::async(std::launch::async, &grow_grass, seed, &cancel_);
+    art_loading_ = games::BackgroundResult<GrassArt>(&grow_grass, seed, &cancel_);
 }
 
 bool MowingScenery::ready() const {
@@ -201,8 +201,15 @@ void MowingScenery::warm() {
     warmed_for_ = mowing_.get();
     const coverage::Pose& pose = (*mowing_).mower().pose();
     const MowerPose standing{pose.x, pose.y, pose.heading, 0, 0, false};
-    warming_ = std::async(std::launch::async, warm_models, frame, yard_.width(), yard_.height(), (*mowing_).garden().props,
-                          standing, livery_);
+    warming_ = games::BackgroundResult<void>(warm_models, frame, yard_.width(), yard_.height(),
+                                             (*mowing_).garden().props, standing, livery_);
+}
+
+// The grass and the props' pictures arm the view's clock when they are made.
+bool MowingScenery::wake_when_done(games::PacedFrames::Wake wake) {
+    art_loading_.wake_when_ready(wake);
+    warming_.wake_when_ready(wake);
+    return true;
 }
 
 bool MowingScenery::poll(ambient::SceneContext& context) {

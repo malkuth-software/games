@@ -14,6 +14,8 @@
 #include "gui_forms/controls/text_box.hpp"
 #include "gui_forms/live_surface.hpp"
 #include "gui_forms/timer.hpp"
+#include "background_result.hpp"
+#include "paced_frames.hpp"
 #include "gui_forms/events/key_events/key_events.hpp"
 
 #include <chrono>
@@ -72,7 +74,8 @@ private:
     std::vector<SavedSite> sites_;
     int current_ = -1;
     std::unique_ptr<Run> run_;
-    std::future<std::unique_ptr<Run>> pending_;
+    // The next site, made in the background; its completion arms the clock.
+    games::BackgroundResult<std::unique_ptr<Run>> pending_;
     bool pending_new_ = false;          // the pending site is a new one (else a start-over)
     std::string last_company_ = "Pebble & Sons";
     bool music_ = true, sound_ = true;
@@ -175,7 +178,7 @@ private:
     int phys_w_ = 0, phys_h_ = 0;
     Canvas frame_;
     std::shared_ptr<gf::LiveSurface> surface_;
-    std::unique_ptr<gf::Timer> timer_;
+    std::unique_ptr<games::PacedFrames> timer_;
     std::vector<gf::SubscriptionToken> subs_;
     bool direct_ = false;
     std::vector<int> xmap_, ymap_;

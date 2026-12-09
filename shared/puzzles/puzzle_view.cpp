@@ -46,6 +46,7 @@ class PuzzleScenePart final : public gf::Control {
         hit_test_transparent = true;
     }
     void on_paint(gf::Painter& painter, gf::Rect) override {
+        ++owner_.scene_part_recordings_[static_cast<std::size_t>(part_)];
         if (owner_.surface_) {
             if (part_ == 0)
                 painter.draw_live_surface(owner_.surface_, client_rectangle());
@@ -83,8 +84,10 @@ void PuzzleView::refresh_scene() {
     if (surface_ && !panel_)
         present_framebuffer(client_rectangle());
 }
-void PuzzleView::invalidate_static_scene() {
-    static_pixels_dirty_ = true;
+void PuzzleView::invalidate_static_scene(gf::Rect area) {
+    // Only `area` of the still scene changed: the next frame paints it again there and
+    // publishes that much, not the whole surface.
+    static_dirty_area_ = static_dirty_area_.empty() ? area : gf::Rect::united(static_dirty_area_, area);
     if (!surface_) {
         (*scene_parts_[0]).invalidate(untangle_board_damage());
         (*scene_parts_[2]).invalidate(gf::Dirty::paint);
@@ -163,8 +166,13 @@ void PuzzleView::present_framebuffer_areas(std::vector<gf::Rect> areas) {
     gf::PaintFramebuffer& target = *framebuffer_;
     const gf::Rect bounds = client_rectangle();
     const bool rebuild = static_pixels_dirty_ || static_pixels_.empty();
+    // A changed part of the still scene is painted again with the frame's areas (and
+    // published with them); the rest of the still scene is kept.
+    const bool restill = !rebuild && !static_dirty_area_.empty();
     if (rebuild)
         areas = {bounds};
+    else if (restill)
+        areas.push_back(static_dirty_area_);
     // Whole device pixels, inside the view; areas that touch become one.
     const int width = static_cast<int>(target.width()), height = static_cast<int>(target.height());
     std::vector<render::Rect> pixels_areas;
@@ -199,7 +207,7 @@ void PuzzleView::present_framebuffer_areas(std::vector<gf::Rect> areas) {
         all = all.united(r);
     // Gems with nothing over them go straight into the window's buffer: the still board put
     // back, the gems laid over it. Frames with effects take the painter.
-    if (game.kind == PuzzleKind::gems && !rebuild && surface_whole_ && effects_.empty() &&
+    if (game.kind == PuzzleKind::gems && !rebuild && !restill && surface_whole_ && effects_.empty() &&
         callout_life_ <= 0 && shake_ <= 0) {
         present_gems(all);
         return;
@@ -224,6 +232,24 @@ void PuzzleView::present_framebuffer_areas(std::vector<gf::Rect> areas) {
             target.end();
             static_pixels_.assign(pixels.begin(), pixels.end());
             static_pixels_dirty_ = false;
+            static_dirty_area_ = {};
+            if (!target.begin(frame_images_, damage)) {
+                framebuffer_painting_ = false;
+                return;
+            }
+        } else if (restill) {
+            // The still scene painted again inside this area only, and kept there.
+            painter.fill_rect(bounds, gf::Color::rgba(112, 126, 133));
+            if (game.kind == PuzzleKind::gems)
+                paint_gems(painter, 0);
+            else
+                paint_untangle(painter, 0);
+            target.end();
+            for (int y = r.y0; y < r.y1; ++y) {
+                const std::size_t offset = static_cast<std::size_t>(y) * target.row_bytes() + r.x0 * 4U;
+                std::memcpy(static_pixels_.data() + offset, pixels.data() + offset,
+                            static_cast<std::size_t>(r.x1 - r.x0) * 4U);
+            }
             if (!target.begin(frame_images_, damage)) {
                 framebuffer_painting_ = false;
                 return;
@@ -247,6 +273,8 @@ void PuzzleView::present_framebuffer_areas(std::vector<gf::Rect> areas) {
         paint_area_ = {};
         target.end();
     }
+    if (restill)
+        static_dirty_area_ = {};
     // A lease that keeps the last published frame needs only what changed copied into it
     // (and whatever an earlier refused lease left out); a new or resized surface takes the
     // whole frame. The surface shares the framebuffer's byte order; alpha is forced opaque
@@ -336,7 +364,7 @@ void PuzzleView::present_gem_changes() {
     const gf::Rect damage{all.x0 / device, all.y0 / device, (all.x1 - all.x0) / device, (all.y1 - all.y0) / device};
     // Only straight into the window's buffer, over the frame before it; otherwise (an effect,
     // a frame still owed, the painter's last) the whole changed box as before.
-    if (framebuffer_painting_ || panel_ || !prepare_framebuffer() || static_pixels_dirty_ || static_pixels_.empty() ||
+    if (framebuffer_painting_ || panel_ || !prepare_framebuffer() || static_pixels_dirty_ || !static_dirty_area_.empty() || static_pixels_.empty() ||
         !surface_whole_ || !gems_direct_ || !effects_.empty() || callout_life_ > 0 || shake_ > 0 ||
         unpublished_[2] > unpublished_[0]) {
         invalidate_animation(damage);
@@ -489,9 +517,9 @@ void PuzzleView::initialize_control_tree() {
     add_child(name_);
 }
 void PuzzleView::on_attached_to_window() {
-    timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(16));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     subscriptions_.push_back((*timer_).tick().subscribe(
-        *this, gf::Delegate<>::bind<PuzzleView, &PuzzleView::tick>(*this)));
+        *this, gf::Delegate<>::bind<PuzzleView, &PuzzleView::on_live_tick>(*this)));
     if (game.kind == PuzzleKind::cube) {
         nature_ = load_art(*attached_window(), "nature-lake.png");
         raster_.load_environment(asset_directory() + "/nature-lake.gpix");
@@ -668,7 +696,7 @@ void PuzzleView::upload_gem_layer() {
 // ring. The painter draws the same for a frame with effects over it.
 void PuzzleView::compose_gems(const render::Target& target, render::Rect area) {
     const double device = framebuffer_scale_, cell = board_.width / 8;
-    const double t = std::chrono::duration<double>(gf::FrameClock::now() - clock_start_).count();
+    const double t = std::chrono::duration<double>(motion_now() - clock_start_).count();
     struct Square {
         gf::Rect board;
         double cell, device;
@@ -795,7 +823,7 @@ void PuzzleView::copy_gem(const GemPicture& picture, double x, double y, render:
     }
 }
 double PuzzleView::elapsed() const {
-    return std::chrono::duration<double>(gf::FrameClock::now() - animation_start_).count();
+    return std::chrono::duration<double>(motion_now() - animation_start_).count();
 }
 void PuzzleView::request_render() {
     raster_dirty_ = true;
@@ -821,7 +849,7 @@ void PuzzleView::render() {
         const render::Rect box = gem_box();
         const double origin_x = (board_.x * device - box.x0) * gem_scale_,
                      origin_y = (board_.y * device - box.y0) * gem_scale_;
-        double time = std::chrono::duration<double>(gf::FrameClock::now() - clock_start_).count();
+        double time = std::chrono::duration<double>(motion_now() - clock_start_).count();
         double cell = board_.width * device * gem_scale_ / 8.0;
         double t = elapsed();
         bool moving = animation_duration_ > 0 && t < animation_duration_;
@@ -869,7 +897,7 @@ void PuzzleView::render() {
                 partner = py * 8 + px;
         }
         const double intro_t =
-            intro_ ? std::chrono::duration<double>(gf::FrameClock::now() - intro_start_).count()
+            intro_ ? std::chrono::duration<double>(motion_now() - intro_start_).count()
                    : 9;
         if (intro_ && intro_t > 1.4)
             intro_ = false;
@@ -1248,7 +1276,7 @@ void PuzzleView::spawn_effects(const std::array<int, 96>& before, const std::arr
     }
 }
 void PuzzleView::step_effects() {
-    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const std::chrono::steady_clock::time_point now = motion_now();
     const double dt = std::clamp(std::chrono::duration<double>(now - fx_clock_).count(), 0.0, .05);
     fx_clock_ = now;
     fx_dt_ = dt;
@@ -1330,7 +1358,7 @@ std::vector<gf::Rect> PuzzleView::effect_areas() const {
 void PuzzleView::paint_gems(gf::Painter& p, int part) {
     const gf::Rect b = client_rectangle();
     const double cell = board_.width / 8;
-    const double t = std::chrono::duration<double>(gf::FrameClock::now() - clock_start_).count();
+    const double t = std::chrono::duration<double>(motion_now() - clock_start_).count();
     const gf::Point shake{shake_ > 0 ? std::sin(t * 61) * shake_ * cell * .08 : 0,
                           shake_ > 0 ? std::cos(t * 47) * shake_ * cell * .08 : 0};
     if (part < 0 || part == 0) {
@@ -1553,7 +1581,7 @@ bool PuzzleView::update_untangle_geometry() {
 }
 void PuzzleView::paint_untangle(gf::Painter& p, int part) {
     const gf::Rect b = client_rectangle();
-    const double t = std::chrono::duration<double>(gf::FrameClock::now() - clock_start_).count();
+    const double t = std::chrono::duration<double>(motion_now() - clock_start_).count();
     const double pad = std::max(14.0, board_.width * .045);
     const gf::Rect cushion{board_.x - pad, board_.y - pad, board_.width + 2 * pad,
                            board_.height + 2 * pad};
@@ -3332,6 +3360,18 @@ gf::Rect PuzzleView::untangle_animation_bounds() const {
     }
     return damage;
 }
+gf::FrameTime PuzzleView::motion_now() const {
+    const gf::FrameTime result = step_time_ != gf::FrameTime{} ? step_time_ : gf::FrameClock::now();
+    return result;
+}
+void PuzzleView::on_live_tick() {
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(surface_);
+    // Motion in this tick is evaluated at the display time its frame is shown at.
+    step_time_ = (*timer_).display_time();
+    tick();
+    step_time_ = gf::FrameTime{};
+}
 void PuzzleView::tick() {
     if (!effectively_visible()) {
         if (timer_)
@@ -3414,10 +3454,11 @@ void PuzzleView::tick() {
         if (geometry_changed || animation_duration_ > 0 || was_celebrating) {
             // A moved peg changes its incident threads and their crossing appearance.
             // The still scene keeps its retained yarn commands on ordinary cat frames.
-            invalidate_static_scene();
-            invalidate_animation(was_celebrating ? client_rectangle() : untangle_board_damage());
+            const gf::Rect changed = was_celebrating ? client_rectangle() : untangle_board_damage();
+            invalidate_static_scene(changed);
+            untangle_areas.push_back(changed);
         }
-        // where things were and where they are now, each apart
+        // where things were and where they are now, each apart; one frame for them all
         for (const gf::Rect& area : untangle_animation_areas())
             untangle_areas.push_back(area);
         invalidate_animation_areas(untangle_areas);
@@ -3428,7 +3469,7 @@ void PuzzleView::tick() {
     // repaints while they run. Effects repaint where they were and where they are now.
     if (game.kind == PuzzleKind::gems) {
         if (was_shaking || shake_ > 0)
-            invalidate_static_scene();
+            invalidate_static_scene(client_rectangle());
         const bool whole_view = had_whole_view_effects || shake_ > 0 || callout_life_ > 0;
         std::vector<gf::Rect> effects_now = effect_areas();
         const bool effects_shown = !effects_now.empty() || !effect_areas_shown_.empty();
@@ -3601,7 +3642,7 @@ void PuzzleView::pointer_move(gf::MouseEventArgs& e) {
             std::clamp((local_position.y - board_.y) / board_.height, .035, .965)};
         // Keep yarn and heads in the same input frame, even before the next timer tick.
         if (update_untangle_geometry()) {
-            invalidate_static_scene();
+            invalidate_static_scene(untangle_board_damage());
         }
         invalidate_animation(untangle_board_damage());
     }
@@ -3650,10 +3691,78 @@ void PuzzleView::pointer_move(gf::MouseEventArgs& e) {
     return;
 }
 
+PuzzleView::ShownState PuzzleView::shown_state() const {
+    ShownState shown;
+    shown.state = game.state;
+    shown.message = game.message;
+    shown.drag = drag_;
+    shown.selection = selection_;
+    shown.rotation = rotation_;
+    shown.palette = palette_;
+    shown.gem_pick = gem_pick_;
+    shown.gem_hint = gem_hint_;
+    shown.gem_hint_to = gem_hint_to_;
+    shown.frozen_nudge = frozen_nudge_;
+    shown.flip = flip_;
+    shown.cat_carried = cat_carried_;
+    shown.lifted = lifted_;
+    shown.tray_turn = tray_turn_;
+    shown.drag_subject = drag_subject_;
+    shown.guess = guess_;
+    shown.piece_rotation = piece_rotation_;
+    shown.piece_flip = piece_flip_;
+    return shown;
+}
+
+namespace {
+
+bool same_points(const std::vector<Point2>& left, const std::vector<Point2>& right) {
+    if (left.size() != right.size())
+        return false;
+    for (std::size_t i = 0; i < left.size(); ++i)
+        if (left[i].x != right[i].x || left[i].y != right[i].y)
+            return false;
+    return true;
+}
+
+bool same_edges(const std::vector<Edge>& left, const std::vector<Edge>& right) {
+    if (left.size() != right.size())
+        return false;
+    for (std::size_t i = 0; i < left.size(); ++i)
+        if (left[i].a != right[i].a || left[i].b != right[i].b)
+            return false;
+    return true;
+}
+
+bool same_state(const PuzzleState& left, const PuzzleState& right) {
+    return left.grid == right.grid && left.secret == right.secret && left.marks == right.marks &&
+           left.aux == right.aux && same_points(left.nodes, right.nodes) &&
+           same_points(left.embedding, right.embedding) && same_edges(left.edges, right.edges) &&
+           left.paths == right.paths && left.solution_paths == right.solution_paths &&
+           left.seed == right.seed && left.random_state == right.random_state &&
+           left.moves == right.moves && left.score == right.score && left.stage == right.stage &&
+           left.progress == right.progress && left.over == right.over && left.won == right.won;
+}
+
+} // namespace
+
+bool PuzzleView::same_shown(const ShownState& left, const ShownState& right) {
+    return same_state(left.state, right.state) && left.message == right.message &&
+           left.drag == right.drag && left.selection == right.selection &&
+           left.rotation == right.rotation && left.palette == right.palette &&
+           left.gem_pick == right.gem_pick && left.gem_hint == right.gem_hint &&
+           left.gem_hint_to == right.gem_hint_to && left.frozen_nudge == right.frozen_nudge &&
+           left.flip == right.flip && left.cat_carried == right.cat_carried &&
+           left.lifted == right.lifted && left.tray_turn == right.tray_turn &&
+           left.drag_subject == right.drag_subject && left.guess == right.guess &&
+           left.piece_rotation == right.piece_rotation && left.piece_flip == right.piece_flip;
+}
+
 void PuzzleView::pointer_down(gf::MouseEventArgs& e) {
     const gf::Point local_position = e.location;
     if (panel_)
         return;
+    const ShownState before = shown_state();
     int cell = hit(local_position);
     if (attached_window())
         static_cast<void>((*attached_window()).request_focus(shared_from_this()));
@@ -3734,7 +3843,7 @@ void PuzzleView::pointer_down(gf::MouseEventArgs& e) {
             arm_drag(e, DragSubject::untangle_peg, gf::Rect{local_position.x - 1, local_position.y - 1, 2, 2}, 0);
             sound_play("untangle_grab", sound_);
             if (game.untangle_layers() > 1) {
-                invalidate_static_scene();
+                invalidate_static_scene(untangle_board_damage());
                 invalidate_animation(untangle_board_damage());
             }
         }
@@ -3818,7 +3927,12 @@ void PuzzleView::pointer_down(gf::MouseEventArgs& e) {
         if (cell >= 37 && cell < 44)
             palette_ = cell - 36;
     }
-    invalidate_scene();
+    // Only a press that changed what the view shows republishes it, decided by comparing
+    // the shown state before and after rather than by each branch: a press on the
+    // background changes nothing and publishes nothing (the whole surface published again
+    // repainted every control the window draws above it).
+    if (!same_shown(before, shown_state()))
+        invalidate_scene();
     e.handled = true;
 }
 
@@ -3907,7 +4021,7 @@ void PuzzleView::end_drag(bool commits, gf::Point local_position, int cell) {
         drag_ = -1;
         untangle_idle_ = 0;
         if (update_untangle_geometry())
-            invalidate_static_scene();
+            invalidate_static_scene(untangle_board_damage());
         invalidate_animation(untangle_board_damage());
     }
     if (game.kind == PuzzleKind::untangle && drag_ >= 0) {

@@ -62,7 +62,7 @@ jobs:
           PUBLISH_REQUESTED: ${{ inputs.publish }}
         run: python3 tools/publication_version.py
       - name: Test module asset and release contracts
-        run: python3 -m unittest discover -s tests -p test_modular_assets_release.py
+        run: python3 -m unittest discover -s tests -p 'test_*.py'
       - uses: actions/cache@v4
         id: runtime-cache
         with:
@@ -85,8 +85,14 @@ jobs:
       # The harness's checker; scripts/check-style.py is the contributors' copy of it.
       - name: Check first-party C++ style
         run: python3 -B template_harness/harness/check_house_style.py src tests tools shared
+      # The std:: weak-spots S1 rules with their shrink-only allowance
+      # (tools/std_rules.toml).
+      - name: Check the standard-library rules
+        run: python3 -I tools/check_std_rules.py --config tools/std_rules.toml
       - name: Check the theme package is written from its script
         run: python3 -B tools/make_theme.py --check
+      - name: Check the shelf arrow is written from its script
+        run: python3 -B tools/make_shelf_arrow.py --check
       - name: Check each game's shipped size
         run: python3 tools/check_contribution.py prepared --runtime build/runtime-assets
       - name: Verify and archive resources
@@ -163,7 +169,7 @@ jobs:
       - name: Install macOS LLVM 22 compiler
         if: runner.os == 'macOS'
         run: |
-          brew install ninja llvm@22 lld@22 ccache
+          brew install ninja llvm@22 ccache
           echo "$(brew --prefix llvm@22)/bin" >> "$GITHUB_PATH"
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"

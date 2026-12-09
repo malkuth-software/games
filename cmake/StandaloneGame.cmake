@@ -51,6 +51,8 @@ if(DEFINED GAME_SHARED_ENGINE)
     set(QJS_BUILD_LIBC OFF CACHE BOOL "" FORCE)
     FetchContent_MakeAvailable(quickjs)
     set_property(DIRECTORY "${quickjs_SOURCE_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
+    # quickjs.c uses INT_MAX; on _WIN32 it needs <limits.h> force-included (see CMakeLists.txt).
+    target_compile_options(qjs PRIVATE "$<$<PLATFORM_ID:Windows>:-include;limits.h>")
     add_library(sudoku_generator "${PLAYSUITE_SOURCE_DIR}/games/sudoku/src/sudoku_bridge.cpp")
     target_link_libraries(sudoku_generator PUBLIC game_rules PRIVATE qjs)
     add_executable(sudoku_tests "${PLAYSUITE_SOURCE_DIR}/tests/sudoku_tests.cpp")

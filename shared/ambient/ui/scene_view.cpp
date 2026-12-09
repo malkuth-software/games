@@ -162,7 +162,7 @@ void SceneView::initialize_control_tree() {
 
 void SceneView::on_attached_to_window() {
     gf::Window* window = attached_window();
-    timer_ = std::make_unique<gf::Timer>(*window, std::chrono::milliseconds(33));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     subscriptions_.push_back(
         (*timer_).tick().subscribe(*this, gf::Delegate<>::bind<SceneView, &SceneView::tick>(*this)));
     subscriptions_.push_back((*window).active_changed().subscribe(
@@ -300,6 +300,8 @@ bool SceneView::animating() const {
 }
 
 void SceneView::tick() {
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(pixels_.live());
     // A scene that could not be opened says so on the card.
     if (card_ && !(*card_).visible.read() && !(*scenery_).failure().empty())
         update_card();
@@ -308,7 +310,8 @@ void SceneView::tick() {
             (*timer_).stop();
         return;
     }
-    const Clock::time_point now = Clock::now();
+    // Motion is stepped to the display time this frame is shown at.
+    const Clock::time_point now = (*timer_).display_time();
     const double elapsed = std::clamp(std::chrono::duration<double>(now - last_tick_).count(), 0.0, 0.25);
     last_tick_ = now;
     SceneContext work = context();
@@ -329,7 +332,10 @@ void SceneView::tick() {
     }
     (*scenery_).sound(moving, work);
     sound_.tick(elapsed);
-    if (!occluded && (render_dirty_ || moving)) {
+    // Drawn while occluded too: the frame waits for the window, and the pacer posts the
+    // next step when the window shows it again, so the scene rests while covered and
+    // resumes on the uncovering with no wake of its own.
+    if (render_dirty_ || moving) {
         // The governor is charged for the whole frame: drawing, enlarging and
         // publishing, less what the scenery charged separately (foliage, say).
         render_dirty_ = false;
@@ -371,22 +377,19 @@ void SceneView::tick() {
     finish(work);
     if (!timer_)
         return;
-    if (pending) {
+    if (pending && !moving && !render_dirty_ && !sound_.needs_tick() &&
+        (*scenery_).wake_when_done((*timer_).wake())) {
+        // Only background work is under way (a scene loading, a layer baking): rest until
+        // it completes, which arms the clock. Nothing looks for it on a timer.
+        (*timer_).stop();
+    } else if (pending) {
         (*timer_).set_interval(std::chrono::milliseconds(30));
-    } else if (moving && occluded) {
-        // Not on screen: look again four times a second, draw nothing.
-        (*timer_).set_interval(std::chrono::milliseconds(250));
     } else if (moving) {
-        // Frames keep their phase: the timer's deadlines advance by whole intervals, so
-        // it is only re-armed when the rate really changes, and then from this tick's
-        // start rather than from now, so the work just done does not lengthen the frame.
-        const double frames = std::max(1.0, rates().frames);
-        const std::chrono::milliseconds wanted(static_cast<long long>(std::lround(1000.0 / frames)));
-        const long long change = std::abs(wanted.count() - (*timer_).interval().count());
-        if (change >= 2 || !(*timer_).enabled()) {
-            (*timer_).set_interval(wanted);
-            (*timer_).start_at(now + wanted);
-        }
+        // Frames at the governor's rate (its budget against what a frame costs), on the
+        // surface's pacer: none while the window is covered or hidden.
+        (*timer_).set_interval(std::chrono::milliseconds(std::lround(1000.0 / std::max(1.0, rates().frames))));
+        if (!(*timer_).enabled())
+            (*timer_).start();
     } else if (render_dirty_) {
         (*timer_).set_interval(std::chrono::milliseconds(16));
     } else if (sound_.needs_tick()) {

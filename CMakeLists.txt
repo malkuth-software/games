@@ -23,6 +23,11 @@ option(GAMES_BUILD_APPLICATION "Build the complete graphical game collection and
 # The capsule title loads Barlow Condensed through GUI.Forms' app-font API (claude/app-fonts,
 # 2558e326c); turn it off only to build against a GUI.Forms without that API.
 option(GAMES_GUI_FORMS_APP_FONTS "Load the capsule title's face through GUI.Forms' app-font API" ON)
+# GUI.Forms' headers come in as ordinary include directories, not system ones: the
+# compiler searches system directories after every -I, and on macOS /usr/local/include
+# is one of them, so a stale GUI.Forms installed there would otherwise shadow the SDK
+# this build was configured with. Set before any target is made.
+set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
 enable_testing()
 add_executable(dogfood_tests tests/dogfood_tests.cpp src/dogfood.cpp)
 target_include_directories(dogfood_tests PRIVATE src)
@@ -41,6 +46,10 @@ set(QJS_ENABLE_INSTALL OFF CACHE BOOL "" FORCE)
 set(QJS_BUILD_LIBC OFF CACHE BOOL "" FORCE)
 FetchContent_MakeAvailable(quickjs)
 set_property(DIRECTORY ${quickjs_SOURCE_DIR} PROPERTY EXCLUDE_FROM_ALL TRUE)
+# quickjs.c uses INT_MAX; on _WIN32 it reaches <limits.h> only through <windows.h>, which the
+# STXlib API headers do not include. The Windows route uses clang in GNU-style driver mode
+# (no clang-cl), so the force-include is the GNU form. Scoped to qjs only.
+target_compile_options(qjs PRIVATE "$<$<PLATFORM_ID:Windows>:-include;limits.h>")
 # GUI.Forms comes from one of two places:
 # - an installed GUI.Forms found by find_package (CMAKE_PREFIX_PATH or GUIForms_DIR): the
 #   lockstep prefix every product on a development machine shares, built with
@@ -85,7 +94,7 @@ int main() { return 0; }
   endif()
 endif()
 if(GAMES_BUILD_APPLICATION AND GAMES_TOOLKIT_SOURCE_DIR STREQUAL "")
-  find_package(GUIForms 0.6 CONFIG REQUIRED COMPONENTS Application Audio TextMasks AudioLoopTransport)
+  find_package(GUIForms 1.0 CONFIG REQUIRED COMPONENTS Application Audio TextMasks AudioLoopTransport)
   set(GAMES_GUI_FORMS_INSTALLED ON)
   message(STATUS "GUI.Forms: installed package ${GUIForms_DIR}")
 elseif(GAMES_BUILD_APPLICATION)

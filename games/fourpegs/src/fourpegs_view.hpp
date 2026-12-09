@@ -14,6 +14,7 @@
 #include "gui_forms/drag/drag_tracker/drag_tracker.hpp"
 #include "gui_forms/live_surface.hpp"
 #include "gui_forms/timer.hpp"
+#include "paced_frames.hpp"
 #include "gui_forms/window.hpp"
 #include "gui_forms/events/key_events/key_events.hpp"
 
@@ -92,7 +93,7 @@ private:
     Canvas frame_;
     render::PixelSurface pixels_;     // the window end: the small frame enlarged, and the text
     bool pixels_attached_ = false;
-    std::unique_ptr<gf::Timer> timer_;
+    std::unique_ptr<games::PacedFrames> timer_;
     std::vector<gf::SubscriptionToken> subs_;
     std::chrono::steady_clock::time_point last_{};
     double t_ = 0, save_t_ = 0;

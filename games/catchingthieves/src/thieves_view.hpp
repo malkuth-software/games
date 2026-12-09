@@ -19,6 +19,7 @@
 #include "gui_forms/basic_controls.hpp"
 #include "gui_forms/live_surface.hpp"
 #include "gui_forms/timer.hpp"
+#include "paced_frames.hpp"
 #include "gui_forms/events/key_events/key_events.hpp"
 
 #include <atomic>
@@ -92,7 +93,7 @@ private:
     Canvas frame_;
     render::PixelSurface pixels_;     // the window end: the small frame enlarged, and the text
     bool pixels_attached_ = false;
-    std::unique_ptr<gf::Timer> timer_;
+    std::unique_ptr<games::PacedFrames> timer_;
     std::vector<gf::SubscriptionToken> subs_;
     std::chrono::steady_clock::time_point last_{};
     double t_ = 0;
@@ -105,22 +106,30 @@ private:
     std::string message_;
     double message_t_ = 99;
 
-    // hints and fresh gardens come from worker threads; the next garden grows while this one is played
+    // hints and fresh gardens come from worker threads; the next garden grows while this one is played.
+    // A worker arms the clock when it is done (`wake`, set before its thread starts; empty for one
+    // started before the view had a clock), so the view never looks for its result on a timer.
     struct Worker {
         std::thread th;
         std::atomic<bool> done{false};
+        games::PacedFrames::Wake wake;
         CancellationSource cancellation;
         std::mutex m;
         SolveResult solve;
         LevelEntry level;
         int tier = 0;
+        bool wakes = false;
     };
+    // The clock's wake for a worker about to start (empty before the view has a clock).
+    [[nodiscard]] games::PacedFrames::Wake worker_wake() const;
     std::unique_ptr<Worker> hint_, gen_;
     std::vector<std::unique_ptr<Worker>> retired_;  // generators told to stop, joined once finished
     // the field round the garden grows on its own worker when the season changes
     struct FieldWorker {
         std::thread th;
         std::atomic<bool> done{false};
+        games::PacedFrames::Wake wake;
+        bool wakes = false;
         std::atomic<bool> cancel{false};
         Season season = Season::spring;
         std::shared_ptr<const FieldArt> art;

@@ -11,6 +11,7 @@
 // being drawn and the hover while it rests.
 #include "suite.hpp"
 
+#include "background_result.hpp"
 #include "generator.hpp"
 #include "picture.hpp"
 #include "r3d.hpp"
@@ -21,6 +22,7 @@
 #include "gui_forms/basic_controls.hpp"
 #include "gui_forms/live_surface.hpp"
 #include "gui_forms/timer.hpp"
+#include "paced_frames.hpp"
 #include "gui_forms/events/key_events/key_events.hpp"
 
 #include <atomic>
@@ -82,8 +84,10 @@ private:
     void end_trace();
     void key_down(gf::KeyEventArgs& event);
     enum class Panel { none, scores, name, help };
+    // A board dealt in the background; a cube waiting on it rests, and its completion
+    // arms the clock (BackgroundResult::wake_when_ready).
     struct Job {
-        std::future<Puzzle> board;
+        games::BackgroundResult<Puzzle> board;
         std::shared_ptr<std::atomic<bool>> cancel;
         int level = 0;
     };
@@ -125,7 +129,7 @@ private:
         render::Rect cube;
     };
     Shown shown_;
-    std::unique_ptr<gf::Timer> timer_;
+    std::unique_ptr<games::PacedFrames> timer_;
     std::vector<gf::SubscriptionToken> subscriptions_;
     std::chrono::steady_clock::time_point last_tick_{};
     long long interval_ = 0;  // the timer's current interval in milliseconds, 0 when stopped

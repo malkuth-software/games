@@ -28,8 +28,8 @@ using Clock = std::chrono::steady_clock;
 constexpr double fade_out_seconds = 0.45;
 constexpr double fade_in_seconds = 0.6;
 
-template <typename Result> bool finished(const std::future<Result>& future) {
-    const bool result = future.valid() && future.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+template <typename Result> bool finished(const games::BackgroundResult<Result>& work) {
+    const bool result = work.ready();
     return result;
 }
 
@@ -64,10 +64,9 @@ void prefer_performance_core() {
 #endif
 }
 
-template <typename Result> void abandon(std::future<Result>& future) {
-    if (future.valid())
-        future.wait();
-    future = std::future<Result>{};
+template <typename Result> void abandon(games::BackgroundResult<Result>& work) {
+    work.wait();
+    work = games::BackgroundResult<Result>{};
 }
 
 } // namespace
@@ -125,7 +124,7 @@ void Diorama::start_loading(std::size_t scene) {
     const DioramaScene& choice = scenes_[scene];
     const std::filesystem::path archive = std::filesystem::path(games::asset_directory()) / setup_.id / choice.archive;
     loading_scene_ = scene;
-    loading_ = std::async(std::launch::async, &Diorama::load_bundle, archive, choice.make_look, choice.dress);
+    loading_ = games::BackgroundResult<std::unique_ptr<Bundle>>(&Diorama::load_bundle, archive, choice.make_look, choice.dress);
 }
 
 bool Diorama::ready() const {
@@ -205,7 +204,7 @@ bool Diorama::poll(SceneContext& context) {
     if (next_.stage && !(*next_.stage).ready() && !next_building_.valid() && wanted_.width > 0) {
         next_size_ = wanted_;
         const Bundle& bundle = *next_.bundle;
-        next_building_ = std::async(std::launch::async, &build_fixed_layer, std::cref(bundle.scene),
+        next_building_ = games::BackgroundResult<FixedLayer>(&build_fixed_layer, std::cref(bundle.scene),
                                     std::cref(*bundle.look), std::cref(bundle.shadows), std::cref(bundle.foliage),
                                     next_size_.width, next_size_.height, 2, 0.5F, sway_samples_x(), sway_samples_y());
     }
@@ -240,6 +239,16 @@ bool Diorama::poll(SceneContext& context) {
     const bool pending = loading_.valid() || building_.valid() || next_building_.valid() || next_.stage != nullptr ||
                          fade_ != Fade::none;
     return pending;
+}
+
+// Every job poll() waits on arms the view's clock when it completes. A fade or a scene
+// waiting for one asks for redraws itself (context.redraw), so it needs no wake.
+bool Diorama::wake_when_done(games::PacedFrames::Wake wake) {
+    loading_.wake_when_ready(wake);
+    next_building_.wake_when_ready(wake);
+    building_.wake_when_ready(wake);
+    swaying_.wake_when_ready(wake);
+    return true;
 }
 
 void Diorama::swap_in() {
@@ -290,7 +299,7 @@ void Diorama::choose(std::size_t scene, SceneContext& context) {
 void Diorama::start_build() {
     building_size_ = wanted_;
     const Bundle& bundle = *shown_.bundle;
-    building_ = std::async(std::launch::async, &build_fixed_layer, std::cref(bundle.scene), std::cref(*bundle.look),
+    building_ = games::BackgroundResult<FixedLayer>(&build_fixed_layer, std::cref(bundle.scene), std::cref(*bundle.look),
                            std::cref(bundle.shadows), std::cref(bundle.foliage), building_size_.width,
                            building_size_.height, 2, 0.5F, sway_samples_x(), sway_samples_y());
 }
@@ -340,7 +349,7 @@ const std::vector<std::uint32_t>& Diorama::draw(SceneContext& context, int& widt
         // over it. A core that has rested runs the first milliseconds of a burst
         // several times slower, so one burst a period costs less than the frame here
         // and the foliage there. The picture is shown when found finished, a period on.
-        swaying_ = std::async(std::launch::async, &Diorama::picture_job, &stage, time, light_time_, shown_.creatures);
+        swaying_ = games::BackgroundResult<double>(&Diorama::picture_job, &stage, time, light_time_, shown_.creatures);
         last_sway_ = time;
     } else if (!swaying_.valid() && !fresh) {
         // No picture under way or just shown (reduced motion, or the picture rate

@@ -1,7 +1,9 @@
 #pragma once
+#include "paced_frames.hpp"
 #include "text_requests.hpp"
 #include <algorithm>
 #include <filesystem>
+#include <mutex>
 #include <string_view>
 
 namespace games {
@@ -35,8 +37,23 @@ public:
         const double size, const double wrap, const double scale,
         const bool mono = false);
     [[nodiscard]] bool ready() const { return ready_; }
+    // The view's clock, armed whenever the text service finishes masks a render attempt
+    // waited for: a view whose frame waits on text rests until then (no timer looks).
+    // Any thread may call the wake; set it on the UI thread.
+    void set_wake(PacedFrames::Wake wake);
 private:
-    // Destruction is reverse declaration order: broker, session, bank, service.
+    // Posted by the text service's worker when masks are done (open_session's wake).
+    class WakeTarget final : public gui_forms::PreparedTextWakeTarget {
+    public:
+        void set(PacedFrames::Wake wake);
+        void post_prepared_text_wake() noexcept override;
+    private:
+        std::mutex mutex_;
+        PacedFrames::Wake wake_;
+    };
+    // Destruction is reverse declaration order: broker, session, bank, service, then the
+    // wake target, which must outlive the session.
+    WakeTarget wake_target_{};
     gui_forms::TextMaskService service_{};
     gui_forms::EncodedFontLease fonts_{};
     std::unique_ptr<gui_forms::TextMaskSession> session_{};

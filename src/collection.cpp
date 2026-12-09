@@ -197,6 +197,8 @@ void Collection::tick() {
         // New lettering: every control that may paint it, however deep (the boxes sit in
         // the shelf's rows), or the ones not hovered keep the stand-in face.
         repaint_tree(*shelf_);
+        // The shelf's scene draws its layers again with the lettering.
+        (*shelf_).lettering_changed();
         (*capsule_).set_maximum_width(capsule_width_limit_);
         (*capsule_).invalidate(gf::Dirty::paint);
         invalidate(gf::Dirty::layout);
@@ -211,8 +213,20 @@ void Collection::tick() {
     // The placement includes the shadow margin, which doubles as a forgiving hover border.
     const bool inside = pointer_.x >= r.x && pointer_.x <= r.x + r.width && pointer_.y >= r.y - 8 &&
                         pointer_.y <= r.y + r.height;
-    if ((*capsule_).step(dt, inside, reduced_))
-        invalidate(gf::Dirty::layout);
+    // Retained mode: the capsule is placed again only where its placement changes, at the
+    // animation's ends (its slot alone; the table is not laid out); between them the
+    // capsule paints its pill inside the envelope it was placed at, and arranges itself
+    // only when the pill reaches or leaves a button.
+    switch ((*capsule_).step(dt, inside, reduced_)) {
+    case CommandCapsule::Step::end:
+        place_capsule();
+        break;
+    case CommandCapsule::Step::frame:
+        (*capsule_).invalidate((*capsule_).frame_marks());
+        break;
+    case CommandCapsule::Step::still:
+        break;
+    }
     refresh_ += dt;
     if (refresh_ > .2) {
         refresh_ = 0;
@@ -426,17 +440,35 @@ void Collection::arrange(gf::Rect b) {
     // The capsule is hidden while the shelf is open; the help link is where it was just laid out.
     const gf::Rect help_link = shelf_open_ ? ShelfView::help_slot({b.width, b.height})
                                            : gf::Rect{b.width - 46, 8, 38, 38};
-    declare_release_regions(shelf_open_ ? gf::Rect{} : capsule, help_link);
+    const gf::Rect origin = absolute_bounds();
+    release_origin_ = {origin.x, origin.y};
+    declare_release_regions(release_origin_, shelf_open_ ? gf::Rect{} : capsule, help_link);
 }
 // The shell stays clickable while a game holds the pointer (owner, 2026-11-15: every
 // PlaySuite game can always click the capsule): the capsule and the help link are the
 // window's pointer release regions, in window units, declared again at every layout. Over
 // one, a game's confined pointer is suspended and the ordinary pointer clicks it.
-void Collection::declare_release_regions(gf::Rect capsule, gf::Rect help_link) {
+void Collection::place_capsule() {
+    // The capsule lays its slots out at rest, whether or not its slot changes: the opened
+    // capsule keeps the envelope it moved in, so its slot is the same and would not arrange
+    // it, leaving the slots the last frame had not reached (settings, last of all) with no
+    // extent until the game was opened again.
+    (*capsule_).invalidate(gf::Dirty::arrange | gf::Dirty::paint | gf::Dirty::hit_test);
+    const gf::Rect b = client_rectangle();
+    if (shelf_open_ || railed(active_)) {
+        invalidate(gf::Dirty::arrange);
+        return;
+    }
+    // As arrange places it in a game without a rail.
+    const gf::Rect capsule = (*capsule_).placement({0, 0, b.width - 48, 60.0});
+    set_child_layout(capsule_, capsule);
+    // The shell did not move: its origin from the last arrange (no layout read here).
+    declare_release_regions(release_origin_, capsule, gf::Rect{b.width - 46, 8, 38, 38});
+}
+void Collection::declare_release_regions(gf::Point origin, gf::Rect capsule, gf::Rect help_link) {
     gf::Window* window = attached_window();
     if (window == nullptr)
         return;
-    const gf::Rect origin = absolute_bounds();
     std::array<gf::Rect, 2> regions{};
     std::size_t count = 0;
     for (const gf::Rect local : {capsule, help_link}) {

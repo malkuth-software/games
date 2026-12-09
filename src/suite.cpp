@@ -1,11 +1,9 @@
 #include "suite.hpp"
 #include "game_module.hpp"
-#include "shelf_art.hpp"
 #include "presentation.hpp"
 #include <algorithm>
 #include <cmath>
 namespace games {
-using shelf_art::disc;
 namespace {
 constexpr gf::Color rgb(int r, int g, int b, int a = 255) {
     return gf::Color::rgba(static_cast<unsigned char>(r), static_cast<unsigned char>(g),
@@ -168,68 +166,40 @@ void paint_skin_part(gf::Painter& p, const gf::Control& control, gf::PartRole ro
         part.corner_radius.set(*radius);
     gf::paint_part(p, control, part);
 }
-void paint_glyph(gf::Painter& p, gf::Rect r, Glyph glyph, gf::Color ink, bool crossed) {
-    const double cx = r.x + r.width * .5, cy = r.y + r.height * .5, s = std::min(r.width, r.height);
+gf::PartMark glyph_mark(Glyph glyph, bool crossed) {
     switch (glyph) {
     case Glyph::none:
-        return;
+        return gf::PartMark::none;
     case Glyph::back:
-        p.draw_line({cx + s * .12, cy - s * .28}, {cx - s * .16, cy}, ink, 2.4);
-        p.draw_line({cx - s * .16, cy}, {cx + s * .12, cy + s * .28}, ink, 2.4);
-        break;
-    case Glyph::play:
-        paint_polygon(
-            p, {{cx - s * .18, cy - s * .26}, {cx + s * .26, cy}, {cx - s * .18, cy + s * .26}},
-            ink);
-        break;
+        return gf::PartMark::back;
     case Glyph::music:
-        disc(p, cx - s * .14, cy + s * .2, s * .12, ink);
-        disc(p, cx + s * .2, cy + s * .12, s * .12, ink);
-        p.draw_line({cx - s * .03, cy + s * .2}, {cx - s * .03, cy - s * .3}, ink, 1.8);
-        p.draw_line({cx + s * .31, cy + s * .12}, {cx + s * .31, cy - s * .36}, ink, 1.8);
-        p.draw_line({cx - s * .03, cy - s * .3}, {cx + s * .31, cy - s * .36}, ink, 3);
-        break;
+        return crossed ? gf::PartMark::music_off : gf::PartMark::music;
     case Glyph::sound:
-        p.fill_rect({cx - s * .32, cy - s * .1, s * .14, s * .2}, ink);
-        paint_polygon(p,
-                      {{cx - s * .2, cy - s * .1},
-                       {cx + s * .02, cy - s * .3},
-                       {cx + s * .02, cy + s * .3},
-                       {cx - s * .2, cy + s * .1}},
-                      ink);
-        if (!crossed) {
-            p.draw_line({cx + s * .14, cy - s * .12}, {cx + s * .2, cy}, ink, 1.6);
-            p.draw_line({cx + s * .2, cy}, {cx + s * .14, cy + s * .12}, ink, 1.6);
-            p.draw_line({cx + s * .24, cy - s * .24}, {cx + s * .34, cy}, ink, 1.6);
-            p.draw_line({cx + s * .34, cy}, {cx + s * .24, cy + s * .24}, ink, 1.6);
-        }
-        break;
+        return crossed ? gf::PartMark::speaker_off : gf::PartMark::speaker;
     case Glyph::motion:
-        // A ball with speed lines trailing behind it.
-        disc(p, cx + s * .18, cy, s * .17, ink);
-        p.draw_line({cx - s * .36, cy - s * .16}, {cx - s * .04, cy - s * .16}, ink, 1.8);
-        p.draw_line({cx - s * .26, cy}, {cx - s * .02, cy}, ink, 1.8);
-        p.draw_line({cx - s * .36, cy + s * .16}, {cx - s * .04, cy + s * .16}, ink, 1.8);
-        break;
+        return crossed ? gf::PartMark::motion_off : gf::PartMark::motion;
     case Glyph::more:
-        for (int i = -1; i <= 1; ++i)
-            disc(p, cx + i * s * .22, cy, s * .07, ink);
-        break;
+        return gf::PartMark::ellipsis;
     case Glyph::settings:
-        // A cog: eight teeth around a ring.
-        for (int i = 0; i < 8; ++i) {
-            const double a = i * 3.14159265358979 / 4;
-            p.draw_line({cx + std::cos(a) * s * .2, cy + std::sin(a) * s * .2},
-                        {cx + std::cos(a) * s * .36, cy + std::sin(a) * s * .36}, ink, s * .13);
-        }
-        p.stroke_rounded_rect({cx - s * .2, cy - s * .2, s * .4, s * .4}, s * .2, ink, s * .11);
-        break;
+        return gf::PartMark::gear;
     }
-    if (crossed)
-        p.draw_line({cx - s * .34, cy + s * .34}, {cx + s * .34, cy - s * .34}, rgb(200, 40, 50),
-                    2.4);
+    return gf::PartMark::none;
 }
 void paint_entry_emblem(gf::Painter& p,gf::Rect r,Entry entry) { game_descriptor(entry).cover(p,r); }
+void SuiteButton::set_semantics_shown(bool shown) {
+    if (semantics_shown_ == shown)
+        return;
+    semantics_shown_ = shown;
+    invalidate(gf::Dirty::semantics | gf::Dirty::accessibility);
+}
+
+gf::SemanticDescriptor SuiteButton::semantic_descriptor() const {
+    gf::SemanticDescriptor descriptor = gf::Button::semantic_descriptor();
+    if (!semantics_shown_)
+        descriptor.exposed = false;
+    return descriptor;
+}
+
 SuiteButton::SuiteButton(gf::StableId id, std::string text, GlossTone tone)
     : Button(std::move(id), std::move(text)), tone_(tone) {
     use_mnemonic = false;
@@ -329,14 +299,21 @@ void SuiteButton::on_paint(gf::Painter& p, gf::Rect) {
     const bool selection_cue = look_ == SwitchLook::none && selected.read();
     if (hovered_visual() || focus_cue_visible() || selection_cue)
         paint_skin_part(p, *this, gf::PartRole::focus, outset(r, 3), states, radius + 3);
-    const GlossTone tone = checked() ? GlossTone::gold : tone_;
     double x = r.x + 10;
     const double shift = pressed_visual() ? 1 : 0;
     if (glyph_ != Glyph::none) {
+        // The glyph is a part mark the theme inks: button.gloss.<tone>::part(glyph), gold
+        // when lit, the slash of a crossed switch in the part's muted colour.
         double s = std::min(20.0, r.height - 8);
         double gx = text.read().empty() ? r.x + (r.width - s) * .5 : x;
-        paint_glyph(p, {gx + shift, r.y + (r.height - s) * .5 + shift, s, s}, glyph_,
-                    gloss_ink(tone, enabled.read()), crossed());
+        gf::PartPaint mark{};
+        mark.role = gf::PartRole::glyph;
+        mark.key = skin_part_key(gf::PartRole::glyph);
+        mark.states = states;
+        mark.family = gf::ControlVisualRole::button;
+        mark.mark = glyph_mark(glyph_, crossed());
+        mark.bounds = {gx + shift, r.y + (r.height - s) * .5 + shift, s, s};
+        gf::paint_part(p, *this, mark);
         x = gx + s + 4;
     }
     if (!text.read().empty()) {

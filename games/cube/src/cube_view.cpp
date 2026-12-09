@@ -155,7 +155,7 @@ void CubeView::start_next() {
     const bool gentle = !session_.portals_met && level >= 1;
     next_.cancel = std::make_shared<std::atomic<bool>>(false);
     next_.level = level;
-    next_.board = std::async(std::launch::async, deal_board, level, seed_from_clock(), gentle, -1, next_.cancel);
+    next_.board = games::BackgroundResult<Puzzle>(deal_board, level, seed_from_clock(), gentle, -1, next_.cancel);
 }
 
 void CubeView::abandon_next() {
@@ -168,7 +168,7 @@ void CubeView::abandon_next() {
     // Forget the ones that have finished.
     std::vector<Job> running;
     for (Job& job : abandoned_) {
-        if (job.board.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+        if (!job.board.ready()) {
             running.push_back(std::move(job));
         }
     }
@@ -198,8 +198,7 @@ void CubeView::take_board(Puzzle puzzle) {
 // The next board is wanted now.
 void CubeView::deal_next() {
     const int level = std::clamp(session_.next_level, 0, 2);
-    if (next_.board.valid() && next_.level == level &&
-        next_.board.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+    if (next_.board.valid() && next_.level == level && next_.board.ready()) {
         Puzzle puzzle = next_.board.get();
         next_ = Job{};
         take_board(std::move(puzzle));
@@ -269,7 +268,7 @@ void CubeView::after_step(std::size_t before, int pair) {
 // ---------------------------------------------------------------- the shell
 
 void CubeView::on_attached_to_window() {
-    timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(16));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     interval_ = 16;
     subscriptions_.push_back(
         (*timer_).tick().subscribe(*this, gf::Delegate<>::bind<CubeView, &CubeView::tick>(*this)));
@@ -413,8 +412,8 @@ bool CubeView::scripted_action(std::string_view action) {
         abandon_next();
         next_.cancel = std::make_shared<std::atomic<bool>>(false);
         next_.level = level;
-        next_.board = std::async(std::launch::async, deal_board, level, seed, false, verb == "portal" ? 1 : -1,
-                                 next_.cancel);
+        next_.board = games::BackgroundResult<Puzzle>(deal_board, level, seed, false, verb == "portal" ? 1 : -1,
+                                                      next_.cancel);
         waiting_ = true;
         begin_departure(motion_, true);
         request_frame();
@@ -522,17 +521,18 @@ bool CubeView::settled() const {
 }
 
 void CubeView::tick() {
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(surface_.live());
     if (!visible.read() || !front_) {
         if (timer_) {
             (*timer_).stop();
         }
         return;
     }
-    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
+    const std::chrono::steady_clock::time_point now = (*timer_).display_time();
     const double seconds = std::clamp(std::chrono::duration<double>(now - last_tick_).count(), 0.0, .1);
     last_tick_ = now;
-    if (waiting_ && next_.board.valid() &&
-        next_.board.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+    if (waiting_ && next_.board.ready()) {
         Puzzle puzzle = next_.board.get();
         next_ = Job{};
         take_board(std::move(puzzle));
@@ -569,11 +569,14 @@ void CubeView::tick() {
         pace(interval);
         return;
     }
-    // Settled. While a board is being dealt, look in now and then; a finished board at
-    // rest (reduced motion) wakes once when it is time to leave; otherwise stop.
+    // Settled. While a board is being dealt the cube rests: the deal's completion arms
+    // the clock. A finished board at rest (reduced motion) wakes once when it is time to
+    // leave, its own schedule; otherwise stop.
     const double wait = seconds_until_event(motion_);
     if (waiting_) {
-        pace(60);
+        (*timer_).stop();
+        interval_ = 0;
+        next_.board.wake_when_ready((*timer_).wake());
     } else if (wait >= 0) {
         pace(static_cast<long long>(std::ceil(wait * 1000)) + 10);
     } else {

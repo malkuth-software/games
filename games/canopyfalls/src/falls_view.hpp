@@ -6,6 +6,7 @@
 // first comes quickly at a third of the size, then the full one. Once ready, each frame moves the
 // water on and draws it (still.hpp, LiveFalls). The forest's sound (falls_voice.hpp) is
 // a live voice under Sound; the music is the suite's "heavenly_harp" style under Music.
+#include "background_result.hpp"
 #include "scene_view.hpp"
 
 #include "still.hpp"
@@ -42,12 +43,15 @@ class FallsScenery final : public ambient::Scenery {
     const std::vector<std::uint32_t>& draw(ambient::SceneContext& context, int& width, int& height) override;
     bool scripted_action(std::string_view action, ambient::SceneContext& context) override;
     void sound(bool running, ambient::SceneContext& context) override;
+    bool wake_when_done(games::PacedFrames::Wake wake) override;
 
     // What the baking thread reports.
     struct Baking {
         LiveFalls* falls = nullptr;
         std::atomic<bool> done{false};
         std::atomic<bool> failed{false};
+        // Arms the view's clock when the bake is done (FallsScenery::wake_when_done).
+        games::CompletionWake completion;
     };
 
   private:

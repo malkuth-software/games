@@ -77,7 +77,7 @@ SheepView::~SheepView() {
 
 void SheepView::on_attached_to_window() {
     audio_start(asset_dir());
-    timer_ = std::make_unique<gf::Timer>(*attached_window(), std::chrono::milliseconds(33));
+    timer_ = std::make_unique<games::PacedFrames>(*this);
     subs_.push_back((*timer_).tick().subscribe(*this, gf::Delegate<>::bind<SheepView, &SheepView::tick>(*this)));
     last_t_ = std::chrono::steady_clock::now();
     (*timer_).start();
@@ -138,7 +138,7 @@ void SheepView::start_meadow(bool resume) {
     phase_t_ = 0;
     dirty_ = true;
     const LevelParams p = params_for_difficulty(difficulty_, seed_);
-    pending_ = std::async(std::launch::async, [p] { return generate(p); });
+    pending_ = games::BackgroundResult<Level>(generate, p);
     layout_buttons();
 }
 
@@ -455,8 +455,10 @@ void SheepView::animate(double dt) {
 }
 
 void SheepView::tick() {
-    if (!visible.read() || !cab_front_) { last_t_ = std::chrono::steady_clock::now(); return; }
-    const auto now = std::chrono::steady_clock::now();
+    // The surface whose pacer schedules the next frame.
+    (*timer_).set_surface(pixels_.live());
+    if (!visible.read() || !cab_front_) { last_t_ = (*timer_).display_time(); return; }
+    const std::chrono::steady_clock::time_point now = (*timer_).display_time();
     const double dt = std::clamp(std::chrono::duration<double>(now - last_t_).count(), 0.0, .25);
     last_t_ = now;
     ++ticks_;
@@ -464,7 +466,7 @@ void SheepView::tick() {
     phase_t_ += dt;
     say_t_ = std::max(0.0, say_t_ - dt);
     run_script();
-    if (phase_ == Phase::loading && pending_.valid() && pending_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) begin_level();
+    if (phase_ == Phase::loading && pending_.ready()) begin_level();
     if (phase_ != Phase::loading) animate(dt);
     {
         const bool on = (opt_.hosted || music_) && cab_music_ && cab_front_;
@@ -491,6 +493,13 @@ void SheepView::tick() {
     }
     compose();
     publish();
+    // While the meadow is made the view shows its waiting card and rests: the meadow's
+    // completion arms the clock, which takes it at the next step (a music crossfade
+    // waits with it).
+    if (phase_ == Phase::loading && timer_) {
+        (*timer_).stop();
+        pending_.wake_when_ready((*timer_).wake());
+    }
 }
 
 void SheepView::publish() {

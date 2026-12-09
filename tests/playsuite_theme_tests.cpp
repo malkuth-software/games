@@ -73,7 +73,7 @@ int main() {
         light.colour_scheme = stxlib::Optional<gf::ColourScheme>::of(gf::ColourScheme::light);
         window.set_presentation_overrides(light);
         assert((*theme).supports(gf::ColourScheme::light));
-        assert(!window.theme_fallback().has_value());
+        assert(!window.theme_fallback().present());
         assert(window.theme_ptr() == theme);
         // The sheet's rules reach a skinned part: a smoke circle's face (keyed "face", as
         // games::paint_skin_part paints it) takes its material from PlaySuite's rules,

@@ -31,6 +31,23 @@ void flush(gf::Window& window, PaintSink& painter) {
     static_cast<void>(window.paint(painter));
     static_cast<void>(window.take_damage());
 }
+// One turn of the window as a host gives it, now: each live surface's newest frame is
+// taken and reported shown (its pacer then posts the next step), the posted work runs (a
+// step posted by input, a report or a start comes this way), then the timers due by now.
+// The poll does not look ahead: a view's next timed step (the cube's easing, 16 ms on)
+// belongs to a later turn, so a step posted for one pointer state runs once.
+void turn(gf::Window& window) {
+    const std::vector<gf::LiveSurfacePresentation> presentations = window.take_live_surface_presentations();
+    for (const gf::LiveSurfacePresentation& item : presentations) {
+        if (!item.surface)
+            continue;
+        const gf::LiveSurfaceFrame shown = (*item.surface).acquire_for_presentation(&window);
+        if (shown)
+            window.report_live_surface_shown(*item.surface, shown.generation());
+    }
+    static_cast<void>(window.drain_posted_work());
+    static_cast<void>(window.poll_frame_schedule(gf::FrameClock::now()));
+}
 void check(games::PuzzleKind kind) {
     std::shared_ptr<games::PuzzleView> view =
         gf::make_control<games::PuzzleView>(gf::StableId("puzzle"), kind);
@@ -49,8 +66,7 @@ void check(games::PuzzleKind kind) {
         // A resting board changes only at the ambient clock's steps (fifteen a second): let one
         // pass in real time so the tick has breathing or sparkle to draw.
         std::this_thread::sleep_for(std::chrono::milliseconds(80));
-        static_cast<void>(
-            window.poll_frame_schedule(gf::FrameClock::now() + std::chrono::milliseconds(30)));
+        turn(window);
         const gf::Rect damage = window.take_damage().bounds();
         const gf::Rect board = (*view).board();
         require(!damage.empty() && gf::Rect::intersection(damage, board) == damage,
@@ -71,8 +87,7 @@ void check(games::PuzzleKind kind) {
         }
         require(window.image_resource_snapshot().revision == initial,
                 "A burst of Cube pointer input is coalesced before rasterization");
-        static_cast<void>(
-            window.poll_frame_schedule(gf::FrameClock::now() + std::chrono::milliseconds(30)));
+        turn(window);
         require(window.image_resource_snapshot().revision == initial + 1,
                 "Cube publishes one raster for the latest pointer state");
     }
@@ -112,8 +127,7 @@ void check_gems_input(bool drag) {
     PaintSink painter;
     flush(window, painter);
     // Exercise the animated path; the older collection test uses reduced motion.
-    static_cast<void>(
-        window.poll_frame_schedule(gf::FrameClock::now() + std::chrono::milliseconds(30)));
+    turn(window);
     flush(window, painter);
     gem_pointer(window, *view, gf::PointerAction::down, from);
     if (drag)
@@ -216,11 +230,13 @@ void check_scene_retention(games::PuzzleKind kind) {
     PaintSink painter;
     flush(window, painter);
     window.reset_activity_metrics();
+    const std::uint64_t scenery_recordings = (*view).scene_part_recordings(0);
+    const std::uint64_t animation_recordings = (*view).scene_part_recordings(1);
+    const std::uint64_t text_recordings = (*view).scene_part_recordings(2);
     // Gems changes only at the ambient clock's steps (fifteen a second): let one pass in real time.
     if (kind == games::PuzzleKind::gems)
         std::this_thread::sleep_for(std::chrono::milliseconds(80));
-    static_cast<void>(
-        window.poll_frame_schedule(gf::FrameClock::now() + std::chrono::milliseconds(30)));
+    turn(window);
     const gf::Rect damage = window.take_damage().bounds();
     require(!damage.empty(), "Animated scene has damage");
     const gf::Rect board = (*view).board();
@@ -231,7 +247,15 @@ void check_scene_retention(games::PuzzleKind kind) {
     const gf::MetricsSnapshot metrics = window.metrics().snapshot();
     require(metrics.display_chunks_rebuilt == 1,
             "Ordinary animation rebuilds only its own chunk, not scenery or text");
-    require(metrics.display_chunks_reused >= 2, "Scenery and foreground text stay retained");
+    // display_chunks_reused counts the retained chunks drawn this frame, and a frame draws only
+    // the chunks that meet its damage: the foreground text is counted only when the animation
+    // reaches it. At least the scenery under the animation is drawn from its retained chunk.
+    require(metrics.display_chunks_reused >= 1, "Scenery and foreground text stay retained");
+    require((*view).scene_part_recordings(1) > animation_recordings,
+            "The animation records its own chunk again");
+    require((*view).scene_part_recordings(0) == scenery_recordings &&
+                (*view).scene_part_recordings(2) == text_recordings,
+            "Scenery and foreground text stay retained");
     (*view).run_command("help");
     flush(window, painter);
     (*view).run_command("help");
@@ -240,8 +264,7 @@ void check_scene_retention(games::PuzzleKind kind) {
     // A resting board draws only what changed (Gems: fifteen frames a second, its gems
     // breathing): let a little real time pass so there is something to draw, then a tick.
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
-    static_cast<void>(
-        window.poll_frame_schedule(gf::FrameClock::now() + std::chrono::milliseconds(100)));
+    turn(window);
     flush(window, painter);
     require(window.metrics().snapshot().display_chunks_rebuilt == 1,
             "Closing Help restores independently retained animation");
