@@ -274,6 +274,11 @@ class ShelfView final : public gf::Control {
     enum class SceneLayerKind { shelf, box };
     // Lays a frame when anything changed; true while a frame is owed (no buffer was free).
     bool scene_frame();
+    // PLAYSUITE_SHELF_FRAME_CHECK probe: the frame written into `published`
+    // against a fresh full render at the same offset (shelf.cpp).
+    void check_scene_frame(const SceneTarget& published, const std::uint32_t* fixed, std::size_t fixed_stride,
+                           SceneRect rows, int dx, int dy, int offset, std::uint64_t held_generation,
+                           SceneRect repair, SceneRect damage) const;
     void stop_scene() noexcept;
     // Paints part `index` of `kind` into `layer`, covering `cover` (device pixels in the
     // shelves' content), through a framebuffer kept in `held` for layers of its size.

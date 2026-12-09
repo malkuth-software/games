@@ -5,7 +5,13 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <string>
+#include <vector>
+#include "../new-games/kit/png_writer.hpp"
 #include <span>
 #include "stable_ids.hpp"
 namespace games {
@@ -966,6 +972,11 @@ SceneRect ShelfView::box_cover(std::size_t box, gf::Insets outsets) const {
     return device_cover(slot.x - outsets.left, slot.y - outsets.top, slot.width + outsets.left + outsets.right,
                         slot.height + outsets.top + outsets.bottom, scene_scale_);
 }
+// The frame check probe's helpers, defined below with the probe.
+namespace {
+bool shelf_frame_check_on();
+void check_canvas_settled(std::span<const std::byte> pixels, const char* what);
+} // namespace
 bool ShelfView::draw_layer(std::unique_ptr<gf::PaintFramebuffer>& held, SceneLayer& layer, SceneRect cover,
                            SceneLayerKind kind, std::size_t index) {
     const int width = cover.x1 - cover.x0, height = cover.y1 - cover.y0;
@@ -1000,11 +1011,117 @@ bool ShelfView::draw_layer(std::unique_ptr<gf::PaintFramebuffer>& held, SceneLay
     }
     p.restore();
     (*frame).end();
+    if (shelf_frame_check_on())
+        check_canvas_settled((*frame).pixels(), kind == SceneLayerKind::shelf ? "shelf layer" : "box layer");
     take_layer(layer, (*frame).pixels(), (*frame).row_bytes(), width, height);
     layer.x = cover.x0;
     layer.y = cover.y0;
     return layer.drawn;
 }
+
+// ---------------------------------------------------------------- frame check probe
+// PLAYSUITE_SHELF_FRAME_CHECK=1 (a diagnostic probe, not for folding): after
+// each frame is written, the scene renders a fresh full frame at the same
+// offset from the same caches and compares it with the buffer it publishes;
+// a mismatch logs the frame, the offset, the buffer's held generation, the
+// repair used and the first mismatching rectangle, and the first five write
+// both images as PNG into PLAYSUITE_SHELF_FRAME_DIR. Each canvas read is
+// checked too: its pixels read twice after end() must agree (a canvas still
+// being written when read would not). Off, it costs one cached flag test.
+namespace {
+bool shelf_frame_check_asked() {
+    const char* value = std::getenv("PLAYSUITE_SHELF_FRAME_CHECK");
+    return value != nullptr && value[0] == '1';
+}
+bool shelf_frame_check_on() {
+    static const bool on = shelf_frame_check_asked();
+    return on;
+}
+struct ShelfFrameCheck {
+    std::uint64_t frames = 0;
+    std::uint64_t mismatches = 0;
+    std::uint64_t canvas_reads = 0;
+    std::uint64_t canvas_unsettled = 0;
+};
+ShelfFrameCheck& shelf_frame_check() {
+    static ShelfFrameCheck check;
+    return check;
+}
+std::uint64_t pixels_checksum(std::span<const std::byte> pixels) {
+    std::uint64_t sum = 1469598103934665603ULL;
+    for (const std::byte b : pixels)
+        sum = (sum ^ static_cast<std::uint64_t>(b)) * 1099511628211ULL;
+    return sum;
+}
+// A canvas's pixels read twice after end(): equal when it finished drawing.
+void check_canvas_settled(std::span<const std::byte> pixels, const char* what) {
+    ShelfFrameCheck& check = shelf_frame_check();
+    ++check.canvas_reads;
+    const std::uint64_t first = pixels_checksum(pixels);
+    const std::uint64_t second = pixels_checksum(pixels);
+    if (first != second) {
+        ++check.canvas_unsettled;
+        std::fprintf(stderr, "shelf-frame-check: canvas %s still changing after end() (read %llu)\n", what,
+                     static_cast<unsigned long long>(check.canvas_reads));
+    }
+}
+void write_scene_png(const std::string& path, const std::uint32_t* pixels, std::size_t stride, int width, int height) {
+    std::vector<std::uint8_t> bgra(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4U);
+    for (int y = 0; y < height; ++y)
+        std::memcpy(bgra.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width) * 4U,
+                    pixels + static_cast<std::size_t>(y) * stride, static_cast<std::size_t>(width) * 4U);
+    if (!kit::write_png(path, width, height, bgra))
+        std::fprintf(stderr, "shelf-frame-check: could not write %s\n", path.c_str());
+}
+} // namespace
+
+void ShelfView::check_scene_frame(const SceneTarget& published, const std::uint32_t* fixed, std::size_t fixed_stride,
+                                  SceneRect rows, int dx, int dy, int offset, std::uint64_t held_generation,
+                                  SceneRect repair, SceneRect damage) const {
+    ShelfFrameCheck& check = shelf_frame_check();
+    ++check.frames;
+    const int width = published.width, height = published.height;
+    std::vector<std::uint32_t> fresh(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
+    const SceneTarget target{fresh.data(), static_cast<std::size_t>(width), width, height};
+    const SceneRect whole{0, 0, width, height};
+    copy_area(target, fixed, fixed_stride, whole);
+    for (const SceneLayer& layer : shelf_layers_)
+        lay_over(target, layer, layer.x + dx, layer.y + dy, rows);
+    for (const SceneLayer& layer : box_layers_)
+        lay_over(target, layer, layer.x + dx, layer.y + dy, rows);
+    SceneRect wrong{};
+    std::uint64_t count = 0;
+    for (int y = 0; y < height; ++y) {
+        const std::uint32_t* a = published.pixels + static_cast<std::size_t>(y) * published.stride;
+        const std::uint32_t* b = fresh.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(width);
+        for (int x = 0; x < width; ++x) {
+            if (a[x] == b[x])
+                continue;
+            ++count;
+            wrong = wrong.united(SceneRect{x, y, x + 1, y + 1});
+        }
+    }
+    if (count == 0)
+        return;
+    ++check.mismatches;
+    std::fprintf(stderr,
+                 "shelf-frame-check: mismatch frame %llu (scene frame %llu) offset %d held_generation %llu "
+                 "repair [%d,%d,%d,%d] damage [%d,%d,%d,%d] rows [%d,%d,%d,%d] wrong [%d,%d,%d,%d] pixels %llu; "
+                 "canvas reads %llu unsettled %llu\n",
+                 static_cast<unsigned long long>(check.frames), static_cast<unsigned long long>(frames_.frame()), offset,
+                 static_cast<unsigned long long>(held_generation), repair.x0, repair.y0, repair.x1, repair.y1,
+                 damage.x0, damage.y0, damage.x1, damage.y1, rows.x0, rows.y0, rows.x1, rows.y1, wrong.x0, wrong.y0,
+                 wrong.x1, wrong.y1, static_cast<unsigned long long>(count),
+                 static_cast<unsigned long long>(check.canvas_reads),
+                 static_cast<unsigned long long>(check.canvas_unsettled));
+    const char* folder = std::getenv("PLAYSUITE_SHELF_FRAME_DIR");
+    if (folder == nullptr || check.mismatches > 5U)
+        return;
+    const std::string stem = std::string(folder) + "/shelf-frame-" + std::to_string(check.frames);
+    write_scene_png(stem + "-published.png", published.pixels, published.stride, width, height);
+    write_scene_png(stem + "-fresh.png", fresh.data(), static_cast<std::size_t>(width), width, height);
+}
+
 bool ShelfView::scene_frame() {
     gf::Window* window = attached_window();
     // Nothing to lay before the rows have placed every box.
@@ -1065,6 +1182,8 @@ bool ShelfView::scene_frame() {
             return false;
         paint_fixed((*fixed).painter());
         (*fixed).end();
+        if (shelf_frame_check_on())
+            check_canvas_settled((*fixed).pixels(), "fixed");
         damage = damage.united(fixed_drawn_ ? device_cover(area.x, area.y, area.width, area.height, scale) : whole);
         fixed_drawn_ = true;
         fixed_stale_ = {};
@@ -1142,6 +1261,9 @@ bool ShelfView::scene_frame() {
         for (const SceneLayer& layer : box_layers_)
             lay_over(target, layer, layer.x + dx, layer.y + dy, content);
     }
+    if (shelf_frame_check_on())
+        check_scene_frame(target, reinterpret_cast<const std::uint32_t*>(fixed_bytes.data()), (*fixed).row_bytes() / 4U,
+                          rows, dx, dy, offset, lease.held_generation(), repair, damage);
     static_cast<void>(lease.publish(gf::Rect{static_cast<double>(damage.x0), static_cast<double>(damage.y0),
                                              static_cast<double>(damage.x1 - damage.x0),
                                              static_cast<double>(damage.y1 - damage.y0)}));
