@@ -80,16 +80,15 @@ gui_forms_add_form(games forms/playsuite.form CLASS PlaySuiteWindow NAMESPACE ga
                    TYPES "${GAMES_FORM_TYPES}")
 gui_forms_add_theme(games themes/playsuite FUNCTION playsuite_theme NAMESPACE games
                     FORMS forms/playsuite.form)
-set_target_properties(games PROPERTIES
-    MACOSX_BUNDLE_BUNDLE_NAME "PlaySuite"
-    MACOSX_BUNDLE_GUI_IDENTIFIER "com.malkuthsoft.playsuite"
-    MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+# PlaySuite's identity (GUI.Forms application identity) from the one icon
+# image: on Windows the ICON, VERSIONINFO and manifest resources, on macOS
+# the .icns and the Info.plist keys, on Linux the .desktop file and icon
+# sizes, and the icon every window shows. Registers games_application_identity.
+gui_forms_application_identity(games
+    NAME "PlaySuite" ID com.malkuthsoft.playsuite VERSION "${PROJECT_VERSION}" VENDOR "Malkuthsoft"
+    ICON assets/Games.png DESCRIPTION "Card and puzzle games" CATEGORIES "Game;CardGame;LogicGame;")
 if(APPLE)
     set(games_resources "$<TARGET_BUNDLE_DIR:games>/Contents/Resources")
-    set_source_files_properties(assets/Games.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
-    target_sources(games PRIVATE assets/Games.icns)
-    set_target_properties(games PROPERTIES MACOSX_BUNDLE_ICON_FILE "Games.icns")
 else()
     set(games_resources "$<TARGET_FILE_DIR:games>")
 endif()
