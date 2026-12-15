@@ -4,8 +4,8 @@
 A design test may time what it runs and print it, but no check may read the
 measurement: a loaded machine (parallel ctest, a shared runner) stretches wall
 time, so such a check fails with the rules intact. A cost bound belongs in a
-deterministic measure (tries, nodes, sizes) or in a benchmark that gates
-nothing (rockstack_physics_tests performance).
+deterministic measure (tries, nodes, sizes) or in a timing test (label
+`timing`, cmake/TimingProof.cmake), which runs only while its code is unproven.
 
 The scan reads the test registrations (CMakeLists.txt and games/*/build.cmake:
 add_executable, add_test, set_tests_properties ... LABELS design), then each
