@@ -189,6 +189,7 @@ if(NOT catalog_result EQUAL 0)
   message(FATAL_ERROR "Game catalog: ${catalog_error}")
 endif()
 include_directories("${GAMES_CATALOG_DIR}")
+include(cmake/TimingProof.cmake)
 include("${GAMES_CATALOG_DIR}/game_modules.cmake")
 add_test(NAME game_catalog COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/game_catalog_tests.py")
 if(GAMES_BUILD_APPLICATION)
@@ -196,7 +197,8 @@ if(GAMES_BUILD_APPLICATION)
 endif()
 # Tests labelled `design` check deterministic game mechanics. They run when a game is designed
 # or its rules change (ctest -L design), not in CI, which keeps what depends on the platform
-# or on timing (ctest -LE design).
+# (ctest -LE design). Design tests never read a clock (tests/test_design_tests_read_no_clock.py);
+# checks of wall time or cost are timing tests (cmake/TimingProof.cmake).
 add_executable(rules_tests tests/rules_tests.cpp)
 target_link_libraries(rules_tests PRIVATE game_rules)
 add_test(NAME rules COMMAND rules_tests)
