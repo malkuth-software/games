@@ -134,6 +134,12 @@ add_executable(solitaire_deal_tests tests/solitaire_deal_tests.cpp)
 target_link_libraries(solitaire_deal_tests PRIVATE game_ui)
 add_test(NAME solitaire_deal COMMAND solitaire_deal_tests)
 set_tests_properties(solitaire_deal PROPERTIES TIMEOUT 60 ENVIRONMENT "GAMES_ASSET_DIR=${GAMES_RUNTIME_ASSET_DIR}")
+# The same deal held to its wall-time budgets: the command's return and the frames' spacing
+# (cmake/TimingProof.cmake). The deal runs on the whole shell, so the shell is its input.
+set(games_deal_timing_inputs src shared games controls forms themes cmake CMakeLists.txt tests/test_paths.hpp)
+games_timing_test(NAME solitaire_deal_timing UNIT games/solitaire INPUTS ${games_deal_timing_inputs} tests/solitaire_deal_tests.cpp
+                  COMMAND $<TARGET_FILE:solitaire_deal_tests> timing
+                  PROPERTIES TIMEOUT 60 ENVIRONMENT "GAMES_ASSET_DIR=${GAMES_RUNTIME_ASSET_DIR}")
 # The same deal in PlaySuite's real AppKit window at backing scale 2: every presented draw's
 # time, cost and damage from the host's draw trace, judged for gaps and per-card flights
 # (exit 77 at another scale; PLAYSUITE_DEAL_CAPTURE_DIR saves frames of a second deal).
@@ -147,9 +153,11 @@ gui_forms_add_theme(solitaire_deal_native_probe themes/playsuite FUNCTION playsu
 add_custom_command(TARGET solitaire_deal_native_probe POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${GUIForms_FONT_DIR}"
             "$<TARGET_BUNDLE_DIR:solitaire_deal_native_probe>/Contents/Resources/fonts")
-add_test(NAME solitaire_deal_native COMMAND $<TARGET_FILE:solitaire_deal_native_probe>)
-set_tests_properties(solitaire_deal_native PROPERTIES RUN_SERIAL TRUE TIMEOUT 60 SKIP_RETURN_CODE 77
-                     LABELS native ENVIRONMENT "GAMES_ASSET_DIR=${GAMES_RUNTIME_ASSET_DIR}")
+# A timing test (cmake/TimingProof.cmake): it judges the presented draws' spacing.
+games_timing_test(NAME solitaire_deal_native UNIT games/solitaire
+                  INPUTS ${games_deal_timing_inputs} tests/solitaire_deal_native_probe.mm LABELS native
+                  COMMAND $<TARGET_FILE:solitaire_deal_native_probe>
+                  PROPERTIES RUN_SERIAL TRUE TIMEOUT 60 ENVIRONMENT "GAMES_ASSET_DIR=${GAMES_RUNTIME_ASSET_DIR}")
 endif()
 if("fourpegs" IN_LIST GAMES_MODULE_IDS)
 add_executable(fourpegs_pointer_tests tests/fourpegs_pointer_tests.cpp)

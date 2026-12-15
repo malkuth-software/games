@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -129,7 +130,10 @@ void paint_whole(gf::Window& window, DealRecorder& recorder, gf::Size size) {
 
 } // namespace
 
-int main() {
+// `timing` also holds the deal to its wall-time budgets (solitaire_deal_timing, a timing
+// test: cmake/TimingProof.cmake); without it the times are printed and gate nothing.
+int main(int argc, char** argv) {
+    const bool timing = argc > 1 && std::strcmp(argv[1], "timing") == 0;
     try {
         const std::filesystem::path scratch = games_test::scratch_directory("solitaire-deal-");
         games_test::isolate_saves(scratch);
@@ -237,9 +241,12 @@ int main() {
             }
             previous_seconds = frame.seconds;
         }
-        require(command_seconds < .1, "New game returns within 100 ms");
+        std::printf("longest gap between deal frames: %.1f ms\n", longest_gap * 1000);
+        if (timing) {
+            require(command_seconds < .1, "New game returns within 100 ms");
+            require(longest_gap <= .04, "No two deal frames are more than 40 ms apart");
+        }
         require(longest_wake <= .02, "While the deal flies the table wakes at least every 20 ms");
-        require(longest_gap <= .04, "No two deal frames are more than 40 ms apart");
         require(damaged_deal_frames >= 25, "The deal paints at least 25 damaged frames");
         require(in_flight_frames >= 20, "Cards are seen in flight in at least 20 frames");
         require(order_kept, "Cards land in the deal's order and time (within 60 ms and two cards)");

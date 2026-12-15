@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 namespace {
@@ -440,14 +441,26 @@ void test_cost() {
             best = std::min(best, milliseconds_since(start));
         }
         std::printf("%4d x %4d tile at %.0fx: %.2f ms\n", c.side, c.side, c.ppp, best);
-        // Generous: an unoptimised build on a slow runner, not the Release figure.
+        // A timing check (paper_engine_cost, label timing). Generous: an unoptimised build on
+        // a slow runner, not the Release figure.
         check(best < 600.0 * (c.side / 512.0) * (c.side / 512.0) + 60.0, "a tile costs milliseconds");
     }
 }
 
 } // namespace
 
-int main() {
+// `cost` runs only the cost check, a timing test (cmake/TimingProof.cmake); no argument
+// runs the rest.
+int main(int argc, char** argv) {
+    if (argc > 1 && std::strcmp(argv[1], "cost") == 0) {
+        test_cost();
+        if (failures != 0) {
+            std::printf("%d failure(s)\n", failures);
+            return 1;
+        }
+        std::printf("paper engine cost: all checks passed\n");
+        return 0;
+    }
     test_determinism();
     test_flat_and_quiet();
     test_seams();
@@ -455,7 +468,6 @@ int main() {
     test_scale();
     test_sheet_shading();
     test_refusals();
-    test_cost();
     if (failures != 0) {
         std::printf("%d failure(s)\n", failures);
         return 1;
