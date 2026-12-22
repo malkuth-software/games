@@ -192,6 +192,8 @@ int main(int argc, char** argv) {
                 next = *wake.value();
             std::this_thread::sleep_until(next);
         }
+        // A machine so loaded that the command outlasts the deal paints no frame.
+        require(!drawn.empty(), "The deal paints at least one frame after the New game command");
         const double height = settled_card_height(drawn.back());
         require(height > 0, "The settled table draws its cards");
         for (std::size_t index = 0; index < frames.size(); ++index)
