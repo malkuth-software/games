@@ -237,21 +237,26 @@ int main(int argc, char** argv) {
         CHECK(tier_rule(kHard).boxes_max > tier_rule(kEasy).boxes_max && tier_rule(kHard).pushes_min > tier_rule(kMedium).pushes_min);
     }
     // --- fresh gardens: built at each tier with a certified solution, which replays through the
-    // rules to a win in exactly its par; Medium brings pits, Hard squirrels or one-way gates
+    // rules to a win in exactly its par; Medium brings pits, Hard squirrels or one-way gates.
+    // Growing is construction, not search: one try over a graph inside the construction's
+    // certified domain (at most 64 sites, research/restricted_garden.cpp). The time it takes is
+    // reported and gates nothing: a rule test never asserts on wall time, which a loaded
+    // machine stretches.
     {
         for (int d = kEasy; d < kDifficulties; ++d) {
-            double worst = 0, total = 0;
+            double worst_grow_ms = 0, total_grow_ms = 0;
             const int n = 200;
             int pits = 0, squirrels = 0, gates = 0;
             for (int k = 0; k < n; ++k) {
                 const std::uint64_t seed = 1000 + static_cast<std::uint64_t>(k) * 31;
-                const std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+                const std::chrono::steady_clock::time_point grow_start = std::chrono::steady_clock::now();
                 const Grown g = grow(d, seed);
-                const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
-                worst = std::max(worst, ms);
-                total += ms;
+                const double grow_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - grow_start).count();
+                worst_grow_ms = std::max(worst_grow_ms, grow_ms);
+                total_grow_ms += grow_ms;
                 CHECK(g.ok);
                 if (!g.ok) continue;
+                CHECK(g.tries == 1 && g.metrics.floors <= 64);  // one construction, inside its domain
                 CHECK(g.entry.tier == tier_rule(d).key && g.entry.difficulty == d && !g.entry.level.title.empty());
                 Board b;
                 CHECK(b.load(g.entry.level) && b.on_goal() < g.entry.level.goals());
@@ -267,8 +272,7 @@ int main(int argc, char** argv) {
                 CHECK(Level::parse(g.entry.level.xsb(), copy) && copy.xsb() == g.entry.level.xsb());  // saves keep it whole
             }
             std::printf("grow %-6s: %d gardens, mean %.3f ms, worst %.3f ms; with pits %d, squirrels %d, gates %d\n",
-                        difficulty_name(d), n, total / n, worst, pits, squirrels, gates);
-            CHECK(worst < 5);
+                        difficulty_name(d), n, total_grow_ms / n, worst_grow_ms, pits, squirrels, gates);
             if (d >= kMedium) CHECK(pits > 0);
             if (d == kHard) CHECK(squirrels > 0 || gates > 0);
         }

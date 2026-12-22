@@ -98,7 +98,23 @@ CI tests only what is nondeterministic or depends on the platform: windows, draw
 audio, files, threads and the shared engines. Deterministic game mechanics (rules,
 solvers, simulations, generators) are checked at design time: their tests carry the
 CTest label `design`, CI runs `ctest -LE design`, and whoever changes a game's rules
-runs `ctest -L design` on the M4. Label a new game's mechanics tests `design`.
+runs `ctest -L design` on the M4. Label a new game's mechanics tests `design`. Design
+tests never read a clock (`tests/test_design_tests_read_no_clock.py`).
+
+Checks of wall time or cost (a minute of the banjo band, a paper tile, Rock Stack's
+frame budgets, the Solitaire deal's frame spacing) are timing tests, label `timing`,
+registered by `games_timing_test` (`cmake/TimingProof.cmake`) only when the build is
+configured with `-DGAMES_TIMING_TESTS=ON`; default and design runs leave them out. A
+timing test runs only for code whose timing is unproven. Its unit (a game or engine
+folder) keeps `timing_proof.json`: per test, the digest of the inputs that decide the
+measured code (the unit, the folders it compiles from, `gui_forms.lock`, which pins
+GUI.Forms and through it STXlib, and `harness.lock`, which pins the compiler) and the
+date it passed. `tools/timing_proof.py gate` compares the current digest with the
+recorded one: equal, the test exits 77 and CTest reports it skipped with the reason;
+different or absent, the test runs. A pass prints the `tools/timing_proof.py record`
+command and writes nothing; the integrator runs `ctest -L timing` on a build configured
+with the option when it folds a change, runs each printed record command, and commits
+the proofs with the change. `GAMES_TIMING_FORCE=1` runs every timing test regardless.
 
 Build every target before running CTest; a build of `games` alone leaves stale test
 executables that pass falsely.

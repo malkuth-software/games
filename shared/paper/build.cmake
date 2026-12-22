@@ -16,6 +16,8 @@ add_executable(paper_tests "${ENGINE_DIR}/tests/paper_tests.cpp")
 target_link_libraries(paper_tests PRIVATE paper_core)
 add_test(NAME paper_engine COMMAND paper_tests)
 set_tests_properties(paper_engine PROPERTIES TIMEOUT 120)
+# What a tile costs (cmake/TimingProof.cmake).
+games_timing_test(NAME paper_engine_cost UNIT shared/paper COMMAND paper_tests cost PROPERTIES TIMEOUT 120)
 # Not a test: writes a swatch sheet of every preset for a person to judge.
 add_executable(paper_swatches "${ENGINE_DIR}/tests/paper_swatches.cpp")
 target_link_libraries(paper_swatches PRIVATE paper_core)
