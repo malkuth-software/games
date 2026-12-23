@@ -1,13 +1,15 @@
-"""Build and package PlaySuite over the stored GUI.Forms tapeout.
+"""Build and package PlaySuite over the GUI.Forms tapeout its pin names.
 
-    python3 tools/build_in_house.py --target linux-x64
+    python3 tools/build_in_house.py                     every target in turn
+    python3 tools/build_in_house.py --target linux-x64  one target
 
 The in-house build: it links the GUI.Forms SDK that template_harness's
-harness/tapeout.py stored for the commit gui_forms.lock pins,
+harness/tapeout.py keeps for the commit gui_forms.lock pins,
 compiles PlaySuite's own sources alone, and packages them with this
-repository's packager into dist/<target>. It stops when that tapeout is
-missing and fails when a toolkit source was compiled. GitHub's workers build
-with their own workflows instead. template_harness is found through
+repository's packager into dist/<target>. It builds that tapeout first
+when it is missing, and fails when a toolkit source was compiled in its own
+build. GitHub's workers build with their own
+workflows instead. template_harness is found through
 HARNESS_TAPEOUT_TOOLS (its harness/ folder), else in or beside this checkout.
 """
 from __future__ import annotations
