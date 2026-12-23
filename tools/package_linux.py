@@ -87,6 +87,10 @@ def main():
     # architecture; ldd and dpkg-shlibdeps, which know only this machine, are then not run.
     parser.add_argument("--depends", help="the package's Depends, already worked out for the target")
     args = parser.parse_args()
+    # template_harness marks a build that is only tried out (harness/tapeout_app.py --trial).
+    for folder in (args.build, args.build.parent):
+        if (folder / "TRIAL").is_file():
+            raise SystemExit((folder / "TRIAL").read_text(encoding="utf-8"))
     output = args.output.resolve()
     arch = TARGETS[args.target] if args.target else "arm64" if platform.machine() == "aarch64" else "amd64"
     compiled = elf_architecture(args.build / "games")
