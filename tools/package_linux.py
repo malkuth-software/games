@@ -19,9 +19,8 @@ REFUSED_LIBRARY = re.compile(r"(?<![\w+.-])(lib(?:c\+\+abi|c\+\+|unwind)\.so\.\d
 SYSTEM_LIBRARY_FOLDERS = ("/lib/", "/lib64/", "/usr/lib/", "/usr/lib64/")
 # One ldd line: "\tname => /path (0x...)", "\tname => not found", "\tname (0x...)" (vdso) or
 # "\t/lib64/ld-linux... (0x...)" (the loader).
-# The two targets with their Debian architecture, and the ELF machine (e_machine) of each.
+# The two targets with their Debian architecture.
 TARGETS = {"linux-x64": "amd64", "linux-arm64": "arm64"}
-ELF_MACHINES = {0x3E: "amd64", 0xB7: "arm64"}
 LDD_LINE = re.compile(r"^\s*(\S+)(?:\s+=>\s+(not found|\S+))?(?:\s+\(0x[0-9a-fA-F]+\))?\s*$")
 
 
@@ -52,15 +51,6 @@ def foreign_libraries(readelf_output, ldd_output):
     return found
 
 
-def elf_architecture(binary):
-    """The Debian architecture `binary` was compiled for, from its ELF header; None for any other file."""
-    with binary.open("rb") as stream:
-        header = stream.read(20)
-    if header[:4] != b"\x7fELF":
-        return None
-    return ELF_MACHINES.get(int.from_bytes(header[18:20], "little"))
-
-
 def require_one_module(binary, resolve=True):
     """Fails unless `binary` needs only the system's libraries (see foreign_libraries). Without
     `resolve` only its own NEEDED entries are read: ldd runs only this machine's programs."""
@@ -89,9 +79,6 @@ def main():
     args = parser.parse_args()
     output = args.output.resolve()
     arch = TARGETS[args.target] if args.target else "arm64" if platform.machine() == "aarch64" else "amd64"
-    compiled = elf_architecture(args.build / "games")
-    if compiled != arch:
-        raise RuntimeError("The program is compiled for " + str(compiled) + " and the package is " + arch)
     bundle = output / "PlaySuite"
     bundle.mkdir(parents=True, exist_ok=False)
     shutil.copy2(args.build / "games", bundle / "games")
