@@ -6,6 +6,10 @@ add_library(game_audio_adapters STATIC ${GAMES_MODULE_AUDIO}
     src/audio_loader.cpp src/pcm_player.cpp src/scene_audio.cpp src/bar_music.cpp src/audio.cpp)
 target_include_directories(game_audio_adapters PUBLIC src)
 target_link_libraries(game_audio_adapters PUBLIC GUIForms::Audio game_paths music_core)
+# An installed GUI.Forms has the loop transport as a target of its own.
+if(TARGET GUIForms::AudioLoopTransport)
+    target_link_libraries(game_audio_adapters PUBLIC GUIForms::AudioLoopTransport)
+endif()
 add_library(game_text_frames STATIC src/text_requests.cpp src/game_text.cpp)
 target_include_directories(game_text_frames PUBLIC src)
 target_link_libraries(game_text_frames PUBLIC GUIForms::TextMasks)

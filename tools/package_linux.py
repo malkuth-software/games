@@ -19,6 +19,9 @@ REFUSED_LIBRARY = re.compile(r"(?<![\w+.-])(lib(?:c\+\+abi|c\+\+|unwind)\.so\.\d
 SYSTEM_LIBRARY_FOLDERS = ("/lib/", "/lib64/", "/usr/lib/", "/usr/lib64/")
 # One ldd line: "\tname => /path (0x...)", "\tname => not found", "\tname (0x...)" (vdso) or
 # "\t/lib64/ld-linux... (0x...)" (the loader).
+# The two targets with their Debian architecture, and the ELF machine (e_machine) of each.
+TARGETS = {"linux-x64": "amd64", "linux-arm64": "arm64"}
+ELF_MACHINES = {0x3E: "amd64", 0xB7: "arm64"}
 LDD_LINE = re.compile(r"^\s*(\S+)(?:\s+=>\s+(not found|\S+))?(?:\s+\(0x[0-9a-fA-F]+\))?\s*$")
 
 
@@ -49,10 +52,20 @@ def foreign_libraries(readelf_output, ldd_output):
     return found
 
 
-def require_one_module(binary):
-    """Fails unless `binary` needs only the system's libraries (see foreign_libraries)."""
+def elf_architecture(binary):
+    """The Debian architecture `binary` was compiled for, from its ELF header; None for any other file."""
+    with binary.open("rb") as stream:
+        header = stream.read(20)
+    if header[:4] != b"\x7fELF":
+        return None
+    return ELF_MACHINES.get(int.from_bytes(header[18:20], "little"))
+
+
+def require_one_module(binary, resolve=True):
+    """Fails unless `binary` needs only the system's libraries (see foreign_libraries). Without
+    `resolve` only its own NEEDED entries are read: ldd runs only this machine's programs."""
     readelf_output = subprocess.check_output(["readelf", "-d", str(binary)], text=True)
-    ldd_output = subprocess.check_output(["ldd", str(binary)], text=True)
+    ldd_output = subprocess.check_output(["ldd", str(binary)], text=True) if resolve else ""
     found = foreign_libraries(readelf_output, ldd_output)
     if found:
         raise RuntimeError(str(binary) + " needs libraries that are not the system's: " + ", ".join(found)
@@ -68,22 +81,30 @@ def main():
     # The packaged source commit; this checkout's HEAD through git when omitted.
     parser.add_argument("--source-revision", help="source commit recorded in package-manifest.json")
     parser.add_argument("--output", type=Path, default=Path("dist"))
+    parser.add_argument("--target", choices=sorted(TARGETS), help="the target the build was for (default: this machine)")
+    # The in-house build reads the program's libraries and their packages from the target's
+    # sysroot (tools/build_in_house.py), so a package can be made on a host of another
+    # architecture; ldd and dpkg-shlibdeps, which know only this machine, are then not run.
+    parser.add_argument("--depends", help="the package's Depends, already worked out for the target")
     args = parser.parse_args()
     output = args.output.resolve()
+    arch = TARGETS[args.target] if args.target else "arm64" if platform.machine() == "aarch64" else "amd64"
+    compiled = elf_architecture(args.build / "games")
+    if compiled != arch:
+        raise RuntimeError("The program is compiled for " + str(compiled) + " and the package is " + arch)
     bundle = output / "PlaySuite"
     bundle.mkdir(parents=True, exist_ok=False)
     shutil.copy2(args.build / "games", bundle / "games")
     # One module: GUI.Forms and the LLVM C++ runtime are linked into the program, so the bundle
     # holds no shared library and the program needs only the system's.
     subprocess.run(["strip", "--strip-unneeded", str(bundle / "games")], check=True)
-    require_one_module(bundle / "games")
+    require_one_module(bundle / "games", resolve=args.depends is None)
     copy_resources(args.build, args.toolkit, bundle)
     # The statically linked LLVM runtime's licences, as GUI.Forms' own Linux SDK installs them
     # (copied with its other notices into licenses/GUIForms).
     for notice in ("libcxx-LICENSE.txt", "libcxxabi-LICENSE.txt", "libunwind-LICENSE.txt"):
         if not (bundle / "licenses/GUIForms" / notice).is_file():
             raise RuntimeError("The GUI.Forms SDK carries no " + notice + " for the static LLVM runtime")
-    arch = "arm64" if platform.machine() == "aarch64" else "amd64"
     write_manifest(bundle, "Linux", arch, args.source_revision)
     stem = "playsuite-" + project_version() + "-linux-" + arch
     with tarfile.open(output / (stem + ".tar.gz"), "w:gz") as archive:
@@ -113,7 +134,7 @@ def main():
                         "Maintainer: " + MAINTAINER + "\n\n"
                         "Package: " + LINUX_PACKAGE + "\nArchitecture: any\nDescription: PlaySuite native game collection\n", encoding="utf-8")
     binaries = [installed / "games"] + list(installed.glob("*.so*"))
-    dependencies = subprocess.check_output(
+    dependencies = args.depends or subprocess.check_output(
         ["dpkg-shlibdeps", "-O", "-l" + str(installed), "--ignore-missing-info"] +
         ["-e" + str(binary) for binary in binaries], cwd=output, text=True).strip().removeprefix("shlibs:Depends=")
     # Conflicts and Replaces with 0.5.x's package: dpkg and apt remove rainstar-games and
