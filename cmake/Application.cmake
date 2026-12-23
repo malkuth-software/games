@@ -90,7 +90,7 @@ gui_forms_add_theme(games themes/playsuite FUNCTION playsuite_theme NAMESPACE ga
 # sizes, and the icon every window shows. Registers games_application_identity.
 gui_forms_application_identity(games
     NAME "PlaySuite" ID com.malkuthsoft.playsuite VERSION "${PROJECT_VERSION}" VENDOR "Malkuthsoft"
-    ICON assets/Games.png DESCRIPTION "Card and puzzle games" CATEGORIES "Game;CardGame;LogicGame;")
+    ICON assets/Games.png ICNS assets/Games.icns DESCRIPTION "Card and puzzle games" CATEGORIES "Game;CardGame;LogicGame;")
 if(APPLE)
     set(games_resources "$<TARGET_BUNDLE_DIR:games>/Contents/Resources")
 else()
