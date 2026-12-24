@@ -89,7 +89,12 @@ def prepare_runtime() -> None:
 def main() -> None:
     platform = sys.argv[1]
     print("GUI.Forms cache: " + restore(platform), flush=True)
-    if platform == "macos-arm64":
+    if platform == "macos-arm64" and sys.platform.startswith("linux"):
+        # macOS is built on the Linux build host (owner ruling, 2026-12-23): its runtime is STXlib's
+        # declaration-built one (gui_forms .github/actions/macos-cross), never the Mac-built one.
+        shutil.rmtree(RUNTIME, ignore_errors=True)
+        print("macOS on the build host: the cross build prepares the declaration-built runtime", flush=True)
+    elif platform == "macos-arm64":
         prepare_runtime()
 
 

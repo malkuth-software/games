@@ -1,6 +1,8 @@
 name: Native game core checks
 # On main the installable build already compiles and runs every one of these tests on
-# all four platforms, so this matrix runs only for pull requests.
+# all four platforms, so this matrix runs only for pull requests. No macOS row: the
+# build host builds every macOS target and a Mac only runs what it built (owner
+# ruling, 2026-12-23), and the application's macOS leg compiles these cores there.
 on:
   # Called by applications.yml, whose "PlaySuite CI summary" job stands for every check
   # of a pull request; run by hand from the Actions tab.
@@ -19,9 +21,6 @@ jobs:
         include:
           - runner: windows-2022
             platform: windows-x64
-            shell: bash
-          - runner: macos-15
-            platform: macos-arm64
             shell: bash
           - runner: ubuntu-24.04
             platform: linux-x64
@@ -62,9 +61,6 @@ jobs:
       - name: Build the own Windows runtime
         if: runner.os == 'Windows'
         uses: ./.github/actions/windows-own-runtime
-      - name: Install macOS tools
-        if: runner.os == 'macOS'
-        run: brew install ninja
       - name: Install Linux tools
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y ninja-build
