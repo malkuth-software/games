@@ -1,5 +1,6 @@
 #include "help_route.hpp"
 #include "runtime_paths.hpp"
+#include "game_data.hpp"
 #include "sheep_view.hpp"
 
 #include "platform/audio.hpp"
@@ -263,25 +264,15 @@ void SheepView::persist() {
     o << "\nsound=" << sound_ << "\nmusic=" << music_ << "\n";
     const std::string body = o.str();
     const std::string all = "PENSHEEP1\n" + body + "check=" + std::to_string(fnv(body)) + "\n";
-    const std::filesystem::path p = save_path(opt_.dev);
-    std::error_code ec;
-    std::filesystem::create_directories(p.parent_path(), ec);
-    {
-        std::ofstream f(p.string() + ".tmp", std::ios::binary | std::ios::trunc);
-        if (!f) return;
-        f << all;
-    }
-    std::filesystem::rename(p.string() + ".tmp", p, ec);
-    dirty_ = false;
+    // The suite's one save writer: replaced only by a whole file; owed until it is in place.
+    if (::games::replace_file(save_path(opt_.dev), all)) dirty_ = false;
 }
 
 bool SheepView::load() {
-    std::ifstream f(save_path(opt_.dev), std::ios::binary);
-    if (!f) return false;
-    std::stringstream ss;
-    ss << f.rdbuf();
-    const std::string all = ss.str();
-    if (all.size() > 65536 || all.rfind("PENSHEEP1\n", 0) != 0) return false;
+    const std::optional<std::string> read = ::games::read_file_bounded(save_path(opt_.dev), 65536);
+    if (!read) return false;
+    const std::string& all = *read;
+    if (all.rfind("PENSHEEP1\n", 0) != 0) return false;
     const size_t ck = all.rfind("check=");
     if (ck == std::string::npos || ck < 10) return false;
     const std::string body = all.substr(10, ck - 10);

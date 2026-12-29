@@ -3,8 +3,11 @@
 
 #include <algorithm>
 #include <thread>
+#include <charconv>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <system_error>
 #include <sstream>
 
 namespace zc {
@@ -73,16 +76,6 @@ const char* place_name(Place place) {
         return "loose";
     }
     return "bowl";
-}
-
-Place place_from(const std::string& name) {
-    if (name == "stack") {
-        return Place::stack;
-    }
-    if (name == "loose") {
-        return Place::loose;
-    }
-    return Place::bowl;
 }
 
 }  // namespace
@@ -1319,7 +1312,8 @@ void Run::step(const CraneInput& input, double camera_yaw, double camera_pitch) 
                 any_in_bowl = true;
             }
         }
-        if (!any_in_bowl) {
+        // Up to the ceiling the reader admits (kMaxSiteRocks): a site past it could not be loaded.
+        if (!any_in_bowl && generated_ + kMoreRocks <= kMaxSiteRocks) {
             generate_more();
             sorted_since_quiet_ = false;
         }
@@ -1354,18 +1348,84 @@ std::string Run::save() const {
     return out.str();
 }
 
-bool Run::load(const std::string& text) {
+namespace {
+
+// The ground's extent (WorksiteGround: x from -4.5 over 180 cells of 5 cm, y from -3.4 over 164)
+// with a metre round it, and from the brook's bed to well above any stack.
+constexpr double kSiteLowX = -5.5, kSiteHighX = 5.5, kSiteLowY = -4.4, kSiteHighY = 5.8;
+constexpr double kSiteLowZ = -2.0, kSiteHighZ = 100.0;
+
+[[nodiscard]] bool read_int(const std::string& text, int& out) {
+    const char* first = text.data();
+    const char* last = first + text.size();
+    const std::from_chars_result result = std::from_chars(first, last, out);
+    return result.ec == std::errc() && result.ptr == last;
+}
+
+[[nodiscard]] bool read_seed(const std::string& text, std::uint32_t& out) {
+    const char* first = text.data();
+    const char* last = first + text.size();
+    const std::from_chars_result result = std::from_chars(first, last, out);
+    return result.ec == std::errc() && result.ptr == last;
+}
+
+// A finite decimal number and nothing after it ("nan", "inf" and overflow are refused).
+[[nodiscard]] bool read_number(const std::string& text, double& out) {
+    if (text.empty()) {
+        return false;
+    }
+    char* end = nullptr;
+    const double value = std::strtod(text.c_str(), &end);
+    if (end != text.c_str() + text.size() || !std::isfinite(value)) {
+        return false;
+    }
+    out = value;
+    return true;
+}
+
+[[nodiscard]] bool read_pair(const std::string& value, int generated, std::pair<int, int>& out) {
+    const size_t comma = value.find(',');
+    if (comma == std::string::npos) {
+        return false;
+    }
+    int first = 0;
+    int second = 0;
+    if (!read_int(value.substr(0, comma), first) || !read_int(value.substr(comma + 1), second)) {
+        return false;
+    }
+    if (first < 0 || second < 0 || first >= generated || second >= generated) {
+        return false;
+    }
+    out = std::pair<int, int>(first, second);
+    return true;
+}
+
+[[nodiscard]] std::optional<Place> saved_place(const std::string& name) {
+    if (name == "stack") {
+        return Place::stack;
+    }
+    if (name == "loose") {
+        return Place::loose;
+    }
+    if (name == "bowl") {
+        return Place::bowl;
+    }
+    return std::nullopt;
+}
+
+[[nodiscard]] bool inside_site(phys::Vec3 p) {
+    return p.x >= kSiteLowX && p.x <= kSiteHighX && p.y >= kSiteLowY && p.y <= kSiteHighY && p.z >= kSiteLowZ &&
+           p.z <= kSiteHighZ;
+}
+
+}  // namespace
+
+std::optional<SiteSave> admit_site(const std::string& text) {
     std::istringstream in(text);
     std::string line;
-    std::uint32_t seed = 0;
-    std::string company;
-    double best = 0;
-    int base = -1;
-    int generated = 0;
-    std::vector<Place> places;
-    std::vector<phys::Pose> poses;
-    std::vector<std::pair<int, int>> rests;
-    std::vector<std::pair<int, int>> covers;
+    SiteSave site;
+    std::vector<std::string> rest_lines;
+    std::vector<std::string> cover_lines;
     while (std::getline(in, line)) {
         const size_t eq = line.find('=');
         if (eq == std::string::npos) {
@@ -1374,72 +1434,123 @@ bool Run::load(const std::string& text) {
         const std::string key = line.substr(0, eq);
         const std::string value = line.substr(eq + 1);
         if (key == "seed") {
-            seed = static_cast<std::uint32_t>(std::strtoul(value.c_str(), nullptr, 10));
+            if (!read_seed(value, site.seed)) {
+                return std::nullopt;
+            }
         } else if (key == "company") {
-            company = value;
+            if (value.size() > kMaxCompanyBytes) {
+                return std::nullopt;
+            }
+            site.company = value;
         } else if (key == "best") {
-            best = std::strtod(value.c_str(), nullptr);
+            if (!read_number(value, site.best) || site.best < 0 || site.best > kSiteHighZ) {
+                return std::nullopt;
+            }
         } else if (key == "base") {
-            base = std::atoi(value.c_str());
+            if (!read_int(value, site.base)) {
+                return std::nullopt;
+            }
         } else if (key == "generated") {
-            generated = std::atoi(value.c_str());
+            if (!read_int(value, site.generated)) {
+                return std::nullopt;
+            }
         } else if (key == "covers") {
-            const size_t comma = value.find(',');
-            if (comma == std::string::npos) {
-                return false;
-            }
-            covers.push_back(std::pair<int, int>(std::atoi(value.substr(0, comma).c_str()), std::atoi(value.substr(comma + 1).c_str())));
+            cover_lines.push_back(value);
         } else if (key == "rests") {
-            const size_t comma = value.find(',');
-            if (comma == std::string::npos) {
-                return false;
-            }
-            rests.push_back(std::pair<int, int>(std::atoi(value.substr(0, comma).c_str()), std::atoi(value.substr(comma + 1).c_str())));
+            rest_lines.push_back(value);
         } else if (key == "rock") {
+            if (site.places.size() >= static_cast<size_t>(kMaxSiteRocks)) {
+                return std::nullopt;
+            }
             std::vector<std::string> parts;
             std::string part;
             std::istringstream fields(value);
-            while (std::getline(fields, part, ',')) {
+            while (std::getline(fields, part, ',') && parts.size() < 10) {
                 parts.push_back(part);
             }
             if (parts.size() != 9) {
-                return false;
+                return std::nullopt;
             }
-            const size_t index = static_cast<size_t>(std::atoi(parts[0].c_str()));
-            if (index != places.size()) {
-                return false;
+            int index = -1;
+            if (!read_int(parts[0], index) || index < 0 || static_cast<size_t>(index) != site.places.size()) {
+                return std::nullopt;
             }
-            places.push_back(place_from(parts[1]));
+            const std::optional<Place> place = saved_place(parts[1]);
+            if (!place) {
+                return std::nullopt;
+            }
+            double numbers[7] = {};
+            for (size_t k = 0; k < 7; k += 1) {
+                if (!read_number(parts[k + 2], numbers[k])) {
+                    return std::nullopt;
+                }
+            }
             phys::Pose pose;
-            pose.p = phys::Vec3{std::strtod(parts[2].c_str(), nullptr), std::strtod(parts[3].c_str(), nullptr), std::strtod(parts[4].c_str(), nullptr)};
-            pose.q = phys::Quat{std::strtod(parts[5].c_str(), nullptr), std::strtod(parts[6].c_str(), nullptr),
-                                std::strtod(parts[7].c_str(), nullptr), std::strtod(parts[8].c_str(), nullptr)};
+            pose.p = phys::Vec3{numbers[0], numbers[1], numbers[2]};
+            pose.q = phys::Quat{numbers[3], numbers[4], numbers[5], numbers[6]};
+            if (!inside_site(pose.p)) {
+                return std::nullopt;
+            }
             const double norm = pose.q.w * pose.q.w + pose.q.x * pose.q.x + pose.q.y * pose.q.y + pose.q.z * pose.q.z;
+            if (std::abs(norm - 1) > 1e-3) {
+                return std::nullopt;
+            }
             if (std::abs(norm - 1) > 1e-9) {
                 pose.q = normalized_quat(pose.q);   // only a hand-edited file needs this; saved ones load bit for bit
             }
-            poses.push_back(pose);
+            site.places.push_back(*place);
+            site.poses.push_back(pose);
         }
     }
-    if (generated < kFirstRocks || static_cast<int>(places.size()) != generated || base >= generated) {
+    const int generated = site.generated;
+    if (generated < kFirstRocks || generated > kMaxSiteRocks || (generated - kFirstRocks) % kMoreRocks != 0) {
+        return std::nullopt;
+    }
+    if (static_cast<int>(site.places.size()) != generated || site.base < -1 || site.base >= generated) {
+        return std::nullopt;
+    }
+    // Every pair names two rocks; a rock has at most as many contacts as there are rocks.
+    const size_t most_pairs = static_cast<size_t>(generated) * static_cast<size_t>(generated);
+    if (rest_lines.size() > most_pairs || cover_lines.size() > most_pairs) {
+        return std::nullopt;
+    }
+    for (size_t k = 0; k < rest_lines.size(); k += 1) {
+        std::pair<int, int> pair;
+        if (!read_pair(rest_lines[k], generated, pair)) {
+            return std::nullopt;
+        }
+        site.rests.push_back(pair);
+    }
+    for (size_t k = 0; k < cover_lines.size(); k += 1) {
+        std::pair<int, int> pair;
+        if (!read_pair(cover_lines[k], generated, pair)) {
+            return std::nullopt;
+        }
+        site.covers.push_back(pair);
+    }
+    return site;
+}
+
+bool Run::load(const std::string& text) {
+    const std::optional<SiteSave> site = admit_site(text);
+    if (!site) {
         return false;
     }
-    for (size_t k = 0; k < rests.size(); k += 1) {
-        if (rests[k].first < 0 || rests[k].second < 0 || rests[k].first >= generated || rests[k].second >= generated) {
-            return false;
-        }
-    }
-    for (size_t k = 0; k < covers.size(); k += 1) {
-        if (covers[k].first < 0 || covers[k].second < 0 || covers[k].first >= generated || covers[k].second >= generated) {
-            return false;
-        }
-    }
-    supports_ = rests;
-    covers_ = covers;
-    seed_ = seed;
-    company_ = company;
-    best_ = best;
-    base_ = base;
+    load(*site);
+    return true;
+}
+
+// An admitted site: nothing is left to test.
+void Run::load(const SiteSave& site) {
+    const int generated = site.generated;
+    const std::vector<Place>& places = site.places;
+    const std::vector<phys::Pose>& poses = site.poses;
+    supports_ = site.rests;
+    covers_ = site.covers;
+    seed_ = site.seed;
+    company_ = site.company;
+    best_ = site.best;
+    base_ = site.base;
     generated_ = generated;
     crane = Crane();
     crane.hook = site_layout().hook_rest;
@@ -1464,7 +1575,6 @@ bool Run::load(const std::string& text) {
     last_stack_count_ = stack_count_;
     remember_quiet();
     sorted_since_quiet_ = true;
-    return true;
 }
 
 }  // namespace zc

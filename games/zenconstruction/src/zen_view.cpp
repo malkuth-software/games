@@ -2,6 +2,7 @@
 #include "help_route.hpp"
 #include "zen_view.hpp"
 #include "runtime_paths.hpp"
+#include "game_data.hpp"
 
 #include "platform/audio.hpp"
 #include "platform/text.hpp"
@@ -16,6 +17,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include "stable_ids.hpp"
 
@@ -307,58 +309,78 @@ void ZenView::persist() {
     }
     const std::string text = body.str();
     const std::string all = "ZENC1\n" + text + "check=" + std::to_string(fnv(text)) + "\n";
-    const std::string path = save_path(options_.dev);
-    std::error_code error;
-    std::filesystem::create_directories(std::filesystem::path(path).parent_path(), error);
-    {
-        std::ofstream file(path + ".tmp", std::ios::binary | std::ios::trunc);
-        if (!file) {
-            return;
-        }
-        file << all;
+    // The suite's one save writer: the file is replaced only by a whole one, and the save stays
+    // owed until the writer says it is in place.
+    if (::games::replace_file(std::filesystem::path(save_path(options_.dev)), all)) {
+        dirty_save_ = false;
     }
-    std::filesystem::rename(path + ".tmp", path, error);
-    dirty_save_ = false;
 }
 
+namespace {
+// The whole save, at most this long: some hundred worksites of the most rocks a site holds.
+constexpr std::size_t kSaveLimit = 16u * 1024u * 1024u;
+
+// A save that is there but not admitted is moved aside, so the next save cannot replace it.
+void set_aside(const std::string& path) {
+    std::error_code error;
+    if (std::filesystem::exists(path, error)) {
+        std::filesystem::rename(path, path + ".refused", error);
+    }
+}
+}  // namespace
+
 bool ZenView::load() {
-    std::ifstream file(save_path(options_.dev), std::ios::binary);
-    if (!file) {
+    const std::string path = save_path(options_.dev);
+    std::error_code error;
+    if (!std::filesystem::exists(path, error)) {
         return false;
     }
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    const std::string all = buffer.str();
+    const std::optional<std::string> read = ::games::read_file_bounded(std::filesystem::path(path), kSaveLimit);
+    if (!read) {
+        set_aside(path);
+        return false;
+    }
+    const std::string& all = *read;
     if (all.rfind("ZENC1\n", 0) != 0) {
+        set_aside(path);
         return false;
     }
     const size_t check = all.rfind("check=");
     if (check == std::string::npos || check < 6) {
+        set_aside(path);
         return false;
     }
     const std::string body = all.substr(6, check - 6);
     if (std::to_string(fnv(body)) + "\n" != all.substr(check + 6)) {
+        set_aside(path);
         return false;
     }
     std::istringstream in(body);
     std::string line;
     int current = -1;
+    bool music = music_;
+    bool sound = sound_;
+    std::string company = last_company_;
     std::vector<SavedSite> sites;
+    std::vector<SiteSave> admitted;
     bool inside = false;
     std::string block;
     while (std::getline(in, line)) {
         if (inside) {
             if (line == "end") {
-                SavedSite saved;
-                saved.text = block;
-                Run probe;
-                if (!probe.load(block)) {
+                // The block is admitted here; its rocks are made only for the site that opens.
+                std::optional<SiteSave> site = admit_site(block);
+                if (!site) {
+                    set_aside(path);
                     return false;
                 }
-                saved.company = probe.company();
-                saved.seed = probe.seed();
-                saved.best = probe.best_height();
+                SavedSite saved;
+                saved.text = block;
+                saved.company = (*site).company;
+                saved.seed = (*site).seed;
+                saved.best = (*site).best;
                 sites.push_back(saved);
+                admitted.push_back(std::move(*site));
                 inside = false;
                 block.clear();
             } else {
@@ -371,23 +393,28 @@ bool ZenView::load() {
         } else if (line.rfind("current=", 0) == 0) {
             current = std::atoi(line.c_str() + 8);
         } else if (line == "music=0") {
-            music_ = false;
+            music = false;
         } else if (line == "sound=0") {
-            sound_ = false;
+            sound = false;
         } else if (line.rfind("company=", 0) == 0) {
-            last_company_ = line.substr(8);
+            if (line.size() - 8 > kMaxCompanyBytes) {
+                set_aside(path);
+                return false;
+            }
+            company = line.substr(8);
         }
     }
-    if (sites.empty()) {
+    if (inside || sites.empty()) {
+        set_aside(path);
         return false;
     }
+    music_ = music;
+    sound_ = sound;
+    last_company_ = company;
     sites_ = sites;
     current_ = std::clamp(current, 0, static_cast<int>(sites_.size()) - 1);
     run_ = std::make_unique<Run>();
-    if (!(*run_).load(sites_[static_cast<size_t>(current_)].text)) {
-        run_.reset();
-        return false;
-    }
+    (*run_).load(admitted[static_cast<size_t>(current_)]);
     told_controls_ = true;
     paint_sign();
     return true;
