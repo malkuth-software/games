@@ -25,8 +25,8 @@ TOOLKIT_REVISION = toolkit_revision()
 def sdk_notices(prefix):
     """GUI.Forms' licences in an installed SDK prefix (`cmake --install` of GUI.Forms, or
     its tools/build_sdk.py): share/licenses/GUIForms, every notice for what the SDK links
-    (its stx packages, HarfBuzz, FreeType, Skia, SheenBidi, Unicode, miniaudio, BFFT, the
-    LLVM runtime on Linux) under the names its install gives them."""
+    (its stx packages, stx_vorbis among them, HarfBuzz, FreeType, Skia, SheenBidi, Unicode,
+    BFFT, the LLVM runtime on Linux) under the names its install gives them."""
     notices = prefix / "share/licenses/GUIForms"
     if not (notices / "LICENSE").is_file():
         raise RuntimeError(str(prefix) + " is not an installed GUI.Forms SDK prefix "
@@ -40,24 +40,6 @@ def sdk_fonts(prefix):
     if not fonts.is_dir():
         raise RuntimeError(str(prefix) + " has no share/GUIForms/fonts")
     return fonts
-
-
-def miniaudio_license(notices, build, cache):
-    """miniaudio's licence: the SDK's copy first; otherwise the source the configure used,
-    named by FETCHCONTENT_SOURCE_DIR_GUI_FORMS_MINIAUDIO, under FETCHCONTENT_BASE_DIR, or in
-    the build's _deps. Raises naming every place looked at."""
-    candidates = [notices / "miniaudio-LICENSE.txt"]
-    override = re.search(r"^FETCHCONTENT_SOURCE_DIR_GUI_FORMS_MINIAUDIO:PATH=(.+)$", cache, re.MULTILINE)
-    if override:
-        candidates.append(Path(override.group(1).strip()) / "LICENSE")
-    base = re.search(r"^FETCHCONTENT_BASE_DIR:PATH=(.+)$", cache, re.MULTILINE)
-    if base:
-        candidates.append(Path(base.group(1).strip()) / "gui_forms_miniaudio-src/LICENSE")
-    candidates.append(build / "_deps/gui_forms_miniaudio-src/LICENSE")
-    for candidate in candidates:
-        if candidate.is_file():
-            return candidate
-    raise RuntimeError("miniaudio's licence not found; looked at " + ", ".join(str(c) for c in candidates))
 
 
 def source_revision(given):
@@ -125,10 +107,10 @@ def copy_resources(build, toolkit, destination):
     shutil.copytree(sdk_fonts(toolkit), destination / "fonts", dirs_exist_ok=True)
     notices = destination / "licenses"
     notices.mkdir(exist_ok=True)
-    # GUI.Forms and everything it links, as its installed SDK carries the notices.
+    # GUI.Forms and everything it links, as its installed SDK carries the notices; audio
+    # is STXlib's own, so its notices are among them.
     toolkit_notices = sdk_notices(toolkit)
     shutil.copytree(toolkit_notices, notices / "GUIForms", dirs_exist_ok=True)
-    shutil.copy2(miniaudio_license(toolkit_notices, build, cache), notices / "miniaudio.txt")
     # PlaySuite's own borrowed sources (it downloads none).
     shutil.copy2(ROOT / "shared/felt/LICENSE", notices / "Plan-Paint.txt")
     (destination / "README.txt").write_text(

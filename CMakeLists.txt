@@ -90,11 +90,8 @@ elseif(GAMES_BUILD_APPLICATION)
     message(FATAL_ERROR "GAMES_TOOLKIT_SOURCE_DIR (${GAMES_TOOLKIT_SOURCE_DIR}) is not a GUI.Forms source tree with text masks; leave it empty to use an installed GUI.Forms.")
   endif()
   set(GUI_FORMS_BUILD_GALLERY OFF CACHE BOOL "" FORCE)
-  set(GUI_FORMS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
   set(GUI_FORMS_BUILD_AUDIO ON CACHE BOOL "" FORCE)
   set(GUI_FORMS_BUILD_AUDIO_LOOP_TRANSPORT ON CACHE BOOL "" FORCE)
-  # GUI.Forms' own Vorbis decoder; forced so an older build folder cannot keep stb.
-  set(GUI_FORMS_AUDIO_VORBIS_BACKEND stx CACHE STRING "" FORCE)
   set(GUI_FORMS_BUILD_TEXT_MASKS ON CACHE BOOL "" FORCE)
   # forms/playsuite.form is compiled at build time.
   set(GUI_FORMS_BUILD_FORM_COMPILER ON CACHE BOOL "" FORCE)
@@ -105,9 +102,6 @@ elseif(GAMES_BUILD_APPLICATION)
     set(GUI_FORMS_ENABLE_LINUX_HOST ON CACHE BOOL "" FORCE)
   endif()
   add_subdirectory("${GAMES_TOOLKIT_SOURCE_DIR}" toolkit EXCLUDE_FROM_ALL)
-  # gui_forms_add_theme reads GUI_FORMS_THEME_EMBED_SCRIPT, which the toolkit sets only in
-  # its own directory scope (and its module will not run twice), so it is set here too.
-  set(GUI_FORMS_THEME_EMBED_SCRIPT "${GAMES_TOOLKIT_SOURCE_DIR}/cmake/GUIFormsThemeEmbed.cmake")
   set(GUIForms_FONT_DIR "${GAMES_TOOLKIT_SOURCE_DIR}/assets/fonts")
 endif()
 add_library(game_paths src/runtime_paths.cpp src/game_data.cpp)
