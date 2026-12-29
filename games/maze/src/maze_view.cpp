@@ -52,6 +52,10 @@ MazeView::MazeView(gf::StableId id, Options opt) : gf::Control(std::move(id)), o
                         "Pads open doors of their colour. Left alone, the maze walks itself. F1 help, M music.";
     load_save(save_path(opt_.dev), save_);
     if (!save_.run_seed) { save_.run_seed = seed_now() | 1; dirty_ = true; }
+    // The art folders before the first maze is dressed: the poster list is built once, from them.
+    const std::string art = opt_.art_folder.empty() ? asset_dir() + "/maze" : opt_.art_folder;
+    use_poster_art(art + "/posters");
+    use_resident_art(art + "/residents");
     start_level(level_reached());
     if (const char* sc = std::getenv("MZ_SCRIPT"); sc && opt_.dev) {
         std::string all = sc;
@@ -68,8 +72,6 @@ MazeView::MazeView(gf::StableId id, Options opt) : gf::Control(std::move(id)), o
 
 void MazeView::on_attached_to_window() {
     audio_start(asset_dir());
-    use_poster_art(asset_dir() + "/maze/posters");
-    use_resident_art(asset_dir() + "/maze/residents");
     subs_.push_back(visible_changed().subscribe(*this, gf::Delegate<bool>::bind<MazeView, &MazeView::on_visible_changed>(*this)));
     timer_ = std::make_unique<games::PacedFrames>(*this);
     subs_.push_back((*timer_).tick().subscribe(*this, gf::Delegate<>::bind<MazeView, &MazeView::tick>(*this)));

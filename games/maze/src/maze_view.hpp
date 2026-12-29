@@ -39,6 +39,9 @@ namespace gf = gui_forms;
 struct Options {
     bool hosted = true;
     bool dev = false;  // separate save file; MZ_SCRIPT allowed
+    // The folder holding the painted posters/ and residents/, an input of construction: the
+    // first maze is dressed in the constructor and must know it. Empty: the bundle's maze art.
+    std::string art_folder;
 };
 
 class MazeView final : public gf::Control, public games::CommandSource {

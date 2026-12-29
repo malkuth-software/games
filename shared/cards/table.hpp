@@ -66,6 +66,8 @@ class Table final : public gf::Control, public CommandSource {
     void plan_drag(gf::DragPlan& plan);
     void finish_drag(const gf::DragTrackerFrame& frame);
     void release_pointer_drag();
+    // Drops the selection, ending a drag that holds it.
+    void drop_selection();
     void primary_press(gf::MouseEventArgs& event, gf::Point local_position);
     [[nodiscard]] int foundation_for(int pile, int index) const;
     void key_down(gf::KeyEventArgs& event);

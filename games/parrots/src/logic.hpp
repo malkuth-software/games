@@ -16,6 +16,7 @@
 #include "perching.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -135,7 +136,8 @@ struct GenParams {
     std::uint64_t seed = 1;
 };
 // A puzzle on `scene` (one seat per bird) whose culprit is certain from the claims (and
-// the right answer, when there is a question bird), and not before the question.
-Puzzle generate(const GenParams& g, const Scene& scene);
+// the right answer, when there is a question bird), and not before the question. Nothing when
+// no attempt makes one: "no puzzle" is not a value of Puzzle.
+[[nodiscard]] std::optional<Puzzle> generate(const GenParams& g, const Scene& scene);
 
 }  // namespace pt

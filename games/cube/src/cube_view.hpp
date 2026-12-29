@@ -27,6 +27,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <future>
 #include <memory>
@@ -123,12 +124,16 @@ private:
         bool panel = false;
         Pose pose;
         Box board;
+        std::uint64_t dealt = 0;  // which board the picture is of (board_number_ when drawn)
         int hover = -1;
         std::vector<std::vector<int>> paths;
         std::vector<std::uint8_t> live;  // per pair: growing or rippling
         render::Rect cube;
     };
     Shown shown_;
+    // Raised whenever the session takes a new board: a picture of another board, even of the
+    // same level, pose and pair count, is all stale (stones, ends, portals and the pick ids).
+    std::uint64_t board_number_ = 0;
     std::unique_ptr<games::PacedFrames> timer_;
     std::vector<gf::SubscriptionToken> subscriptions_;
     std::chrono::steady_clock::time_point last_tick_{};
