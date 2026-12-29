@@ -448,7 +448,8 @@ void emit_plant(const GrassParameters& p, double vigour, double length_factor, d
             leaf.root_z = t * E * .0006;
             leaf.azimuth = ta + (j % 2 ? pi : 0) + random.normal() * (.3 + .23 * stage);
             const double spread_l = std::clamp(std::exp(random.normal() * (.17 + .13 * stage)), .50, 1.5);
-            double dry = clamp01(dryness * (.6 + .55 * random.uniform()) + smooth_between(.65, 1, age) * (.16 + .22 * stage) + random.normal() * .045 - .045);
+            const double dry_draw = random.uniform(), dry_jitter = random.normal();
+            double dry = clamp01(dryness * (.6 + .55 * dry_draw) + smooth_between(.65, 1, age) * (.16 + .22 * stage) + dry_jitter * .045 - .045);
             if (random.uniform() < dryness * .40)
                 dry = clamp01(dry + .3 + .25 * random.uniform());
             if (p.mown) {
@@ -499,8 +500,10 @@ void emit_flower(int kind, Random& random, double k, Raster<true>& camera, Raste
         }
     } else if (kind == 1) {
         const double z = .14 + .06 * random.uniform(), r = .0095 + .003 * random.uniform(), turn = random.uniform() * 2 * pi;
-        for (int j = 0; j < 5; ++j)
-            emit_petal(x, y, z, turn + j * 2 * pi / 5 + random.normal() * .06, r * .12, r, r * .40, r * .30, .9 + .2 * random.uniform(), 1, k, camera, shadow);
+        for (int j = 0; j < 5; ++j) {
+            const double wobble = random.normal(), shade = random.uniform();
+            emit_petal(x, y, z, turn + j * 2 * pi / 5 + wobble * .06, r * .12, r, r * .40, r * .30, .9 + .2 * shade, 1, k, camera, shadow);
+        }
         emit_blob({x * k, y * k, (z + r * .05) * k}, r * .26 * k, .9, 6, camera, shadow);
     } else if (kind == 2) {
         const double z = .12 + .07 * random.uniform(), r = .016 + .005 * random.uniform();
@@ -516,9 +519,11 @@ void emit_flower(int kind, Random& random, double k, Raster<true>& camera, Raste
     } else if (kind == 3) {
         const double z = .10 + .06 * random.uniform(), r = .011 + .003 * random.uniform(), turn = random.uniform() * 2 * pi;
         const int petals = 13 + static_cast<int>(random.uniform() * 5);
-        for (int j = 0; j < petals; ++j)
-            emit_petal(x, y, z, turn + j * 2 * pi / petals + random.normal() * .05, r * .28, r * (.9 + .15 * random.uniform()), r * .115, -r * .08,
-                       .92 + .14 * random.uniform(), 4, k, camera, shadow);
+        for (int j = 0; j < petals; ++j) {
+            const double wobble = random.normal(), reach = random.uniform(), shade = random.uniform();
+            emit_petal(x, y, z, turn + j * 2 * pi / petals + wobble * .05, r * .28, r * (.9 + .15 * reach), r * .115, -r * .08,
+                       .92 + .14 * shade, 4, k, camera, shadow);
+        }
         emit_blob({x * k, y * k, (z + r * .06) * k}, r * .30 * k, 1.0, 6, camera, shadow);
     } else if (kind == 4) {
         const double z = .12 + .05 * random.uniform(), r = .0065 + .0015 * random.uniform(), turn = random.uniform() * 2 * pi;
@@ -535,8 +540,10 @@ void emit_flower(int kind, Random& random, double k, Raster<true>& camera, Raste
             emit_part(inner, outer, r * .07 * k, (.70 + .35 * se) * (.9 + .2 * random.uniform()), 4, camera, shadow);
         }
     } else {
-        const double r = .011 + .017 * random.uniform() * random.uniform();
-        emit_blob({x * k, y * k, (.055 + .05 * random.uniform()) * k}, r * k, .9 + .18 * random.uniform(), 3, camera, shadow);
+        const double size_a = random.uniform(), size_b = random.uniform();
+        const double r = .011 + .017 * size_a * size_b;
+        const double lift = random.uniform(), shade = random.uniform();
+        emit_blob({x * k, y * k, (.055 + .05 * lift) * k}, r * k, .9 + .18 * shade, 3, camera, shadow);
     }
 }
 
@@ -544,11 +551,13 @@ void emit_flower(int kind, Random& random, double k, Raster<true>& camera, Raste
 void emit_piece(int sort, Random& random, double k, Raster<true>& camera, Raster<false>& shadow) {
     double length, width, thick;
     if (sort == 0) {
-        length = .015 + .075 * random.uniform() * random.uniform();
+        const double length_a = random.uniform(), length_b = random.uniform();
+        length = .015 + .075 * length_a * length_b;
         thick = .0010 + .0014 * random.uniform();
         width = thick * (1 + random.uniform());
     } else if (sort == 1) {
-        length = .025 + .075 * random.uniform() * random.uniform();
+        const double length_a = random.uniform(), length_b = random.uniform();
+        length = .025 + .075 * length_a * length_b;
         thick = .0016 + .0018 * random.uniform();
         width = .004 + .007 * random.uniform();
     } else {
@@ -607,8 +616,10 @@ struct Maker {
         green *= 1.45;
         for (int j = 0; j < count; ++j) {
             const double a = turn + j * 2.399 + random.normal() * .2, d = spread * std::sqrt(random.uniform());
-            leaf(std::sin(a) * d * .5, std::cos(a) * d * .5, 0, a, length * (.7 + .5 * random.uniform()), width * (.8 + .4 * random.uniform()),
-                 .25 + .35 * random.uniform(), tilt * (.75 + .4 * random.uniform()), green * (.9 + .25 * random.uniform()));
+            const double long_draw = random.uniform(), wide_draw = random.uniform(), bend_draw = random.uniform();
+            const double tilt_draw = random.uniform(), green_draw = random.uniform();
+            leaf(std::sin(a) * d * .5, std::cos(a) * d * .5, 0, a, length * (.7 + .5 * long_draw), width * (.8 + .4 * wide_draw),
+                 .25 + .35 * bend_draw, tilt * (.75 + .4 * tilt_draw), green * (.9 + .25 * green_draw));
         }
     }
 };
@@ -654,10 +665,14 @@ void emit_bed_plant(int kind, int tone, Random& random, double k, double scale, 
         // sunflower: one great head over broad leaves
         m.foliage(7, .10, .25, .070, 1.05, .85);
         const double x = random.normal() * .02, y = random.normal() * .02, z = .46, disc = .070 + .012 * random.uniform(), turn = random.uniform() * 2 * pi;
-        for (int j = 0; j < 21; ++j)
-            m.petal(x, y, z, turn + j * 2 * pi / 21 + random.normal() * .03, disc * .85, disc * (2.15 + .25 * random.uniform()), .017, -.012, .92 + .14 * random.uniform(), colour);
-        for (int j = 0; j < 17; ++j)
-            m.petal(x, y, z + .008, turn + .15 + j * 2 * pi / 17 + random.normal() * .04, disc * .8, disc * (1.75 + .2 * random.uniform()), .016, .004, .84 + .12 * random.uniform(), colour);
+        for (int j = 0; j < 21; ++j) {
+            const double wobble = random.normal(), reach = random.uniform(), shade = random.uniform();
+            m.petal(x, y, z, turn + j * 2 * pi / 21 + wobble * .03, disc * .85, disc * (2.15 + .25 * reach), .017, -.012, .92 + .14 * shade, colour);
+        }
+        for (int j = 0; j < 17; ++j) {
+            const double wobble = random.normal(), reach = random.uniform(), shade = random.uniform();
+            m.petal(x, y, z + .008, turn + .15 + j * 2 * pi / 17 + wobble * .04, disc * .8, disc * (1.75 + .2 * reach), .016, .004, .84 + .12 * shade, colour);
+        }
         m.blob(x, y, z - disc * .55, disc, .9, disc_brown);
         for (int j = 0; j < 70; ++j) {
             // seeds in rings: paler towards the rim
@@ -667,8 +682,10 @@ void emit_bed_plant(int kind, int tone, Random& random, double k, double scale, 
     } else if (kind == 3) {
         // tulip: a cup of six broad petals over two or three strap leaves
         const double turn0 = random.uniform() * 2 * pi;
-        for (int j = 0; j < 3; ++j)
-            m.leaf(0, 0, 0, turn0 + j * 2.2 + random.normal() * .2, .17 + .05 * random.uniform(), .034, .45, 1.0 + .2 * random.uniform(), .92);
+        for (int j = 0; j < 3; ++j) {
+            const double wobble = random.normal(), length = random.uniform(), tilt = random.uniform();
+            m.leaf(0, 0, 0, turn0 + j * 2.2 + wobble * .2, .17 + .05 * length, .034, .45, 1.0 + .2 * tilt, .92);
+        }
         const double z = .15, r = .046 + .008 * random.uniform(), turn = random.uniform() * pi;
         for (int j = 0; j < 3; ++j)
             m.petal(0, 0, z, turn + j * 2 * pi / 3, r * .1, r, r * .50, r * .30, .98 + .10 * random.uniform(), colour);
@@ -699,8 +716,10 @@ void emit_bed_plant(int kind, int tone, Random& random, double k, double scale, 
     } else if (kind == 5) {
         // orchid: three narrow sepals, two broad petals, and a lip of another colour
         const double turn0 = random.uniform() * 2 * pi;
-        for (int j = 0; j < 4; ++j)
-            m.leaf(0, 0, 0, turn0 + j * 1.6 + random.normal() * .2, .15 + .04 * random.uniform(), .030, .5, 1.1, .85);
+        for (int j = 0; j < 4; ++j) {
+            const double wobble = random.normal(), length = random.uniform();
+            m.leaf(0, 0, 0, turn0 + j * 1.6 + wobble * .2, .15 + .04 * length, .030, .5, 1.1, .85);
+        }
         const int flowers = 2 + static_cast<int>(random.uniform() * 2);
         for (int f = 0; f < flowers; ++f) {
             const double a = turn0 + f * 2.3, d = .03 + .045 * f, x = std::cos(a) * d, y = std::sin(a) * d, z = .16 + .03 * f, face = random.uniform() * 2 * pi;
@@ -722,12 +741,16 @@ void emit_bed_plant(int kind, int tone, Random& random, double k, double scale, 
             const int rings[4] = {9, 8, 7, 5};
             for (int ring = 0; ring < 4; ++ring) {
                 const double reach = r * (1 - ring * .23), turn = random.uniform() * 2 * pi;
-                for (int j = 0; j < rings[ring]; ++j)
-                    m.petal(x, y, z + ring * r * .16, turn + j * 2 * pi / rings[ring] + random.normal() * .12, reach * .25, reach * (.9 + .2 * random.uniform()),
-                            reach * (.40 + .08 * random.uniform()), reach * (.05 + ring * .10), (.80 + ring * .07) * (.92 + .16 * random.uniform()), colour);
+                for (int j = 0; j < rings[ring]; ++j) {
+                    const double wobble = random.normal(), outer = random.uniform(), wide = random.uniform(), shade = random.uniform();
+                    m.petal(x, y, z + ring * r * .16, turn + j * 2 * pi / rings[ring] + wobble * .12, reach * .25, reach * (.9 + .2 * outer),
+                            reach * (.40 + .08 * wide), reach * (.05 + ring * .10), (.80 + ring * .07) * (.92 + .16 * shade), colour);
+                }
             }
-            for (int j = 0; j < 6; ++j)
-                m.blob(x + random.normal() * r * .08, y + random.normal() * r * .08, z + r * .66, r * .10, .95 + .1 * random.uniform(), colour == white ? cream : colour);
+            for (int j = 0; j < 6; ++j) {
+                const double off_x = random.normal(), off_y = random.normal(), shade = random.uniform();
+                m.blob(x + off_x * r * .08, y + off_y * r * .08, z + r * .66, r * .10, .95 + .1 * shade, colour == white ? cream : colour);
+            }
         }
     } else if (kind == 7) {
         // hydrangea: mopheads, each a dome of small four-petalled florets, over big leaves
@@ -753,8 +776,10 @@ void emit_bed_plant(int kind, int tone, Random& random, double k, double scale, 
             const double a = random.uniform() * 2 * pi + f * 2.4, d = .085 * std::sqrt(random.uniform() + .15), x = std::cos(a) * d, y = std::sin(a) * d;
             const double z = .14 + .06 * random.uniform(), r = .040 + .008 * random.uniform(), turn = random.uniform() * pi;
             const int petals = 17 + static_cast<int>(random.uniform() * 5);
-            for (int j = 0; j < petals; ++j)
-                m.petal(x, y, z, turn + j * 2 * pi / petals + random.normal() * .04, r * .28, r * (.9 + .15 * random.uniform()), r * .12, -r * .08, .92 + .14 * random.uniform(), colour);
+            for (int j = 0; j < petals; ++j) {
+                const double wobble = random.normal(), reach = random.uniform(), shade = random.uniform();
+                m.petal(x, y, z, turn + j * 2 * pi / petals + wobble * .04, r * .28, r * (.9 + .15 * reach), r * .12, -r * .08, .92 + .14 * shade, colour);
+            }
             m.blob(x, y, z + r * .05, r * .30, 1.0, 6);
         }
     }
@@ -790,9 +815,10 @@ void emit_tree(int kind, double crown, Random& random, double k, double scale, R
                 m.blob(lx, ly, lz + .006, .007, .9, kind == 1 ? crimson : pale_green);
                 continue;
             }
+            const double thick = random.uniform(), shade = random.uniform(), tint = random.uniform();
             m.part(lx - std::cos(heading) * length * .45, ly - std::sin(heading) * length * .45, lz - length * dip * .45, lx + std::cos(heading) * length * .45,
-                   ly + std::sin(heading) * length * .45, lz + length * dip * .45, .024 + .010 * random.uniform(), .72 + .5 * random.uniform(),
-                   random.uniform() < .22 + .30 * (1 - lt) ? light : dark);
+                   ly + std::sin(heading) * length * .45, lz + length * dip * .45, .024 + .010 * thick, .72 + .5 * shade,
+                   tint < .22 + .30 * (1 - lt) ? light : dark);
         }
     }
 }

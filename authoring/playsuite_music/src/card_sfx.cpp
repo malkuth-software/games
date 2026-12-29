@@ -70,8 +70,9 @@ void thump(Clip& c, Rng& rng, double start, double pitch, double gain, double de
 
 // A single tiny flick of a card edge, as in a riffle.
 void flick(Clip& c, Rng& rng, double start, double gain, double pan) {
-    rasp(c, rng, start, 0.03, rng.range(2200, 3200), rng.range(3000, 4400), 1.4, gain, 0.0012,
-         0.0045, pan);
+    const double low = rng.range(2200, 3200);
+    const double high = rng.range(3000, 4400);
+    rasp(c, rng, start, 0.03, low, high, 1.4, gain, 0.0012, 0.0045, pan);
 }
 
 struct Variation {
@@ -162,7 +163,9 @@ Clip shuffle(int index) {
         const double u = double(i) / (cards - 1);
         const double t = 0.03 + 0.62 * v.speed * (u - 0.18 * std::sin(PI * u) / PI);
         const double side = (i % 2 ? 1 : -1) * 0.22 + v.pan;
-        flick(c, v.rng, t + v.rng.range(-0.002, 0.002), 0.28 * (0.75 + 0.5 * v.rng.uni()), side);
+        const double at = t + v.rng.range(-0.002, 0.002);
+        const double gain = 0.28 * (0.75 + 0.5 * v.rng.uni());
+        flick(c, v.rng, at, gain, side);
     }
     rasp(c, v.rng, 0.02, 0.66 * v.speed, 1500, 2100, 0.6, 0.06, 0.08, 0.4, v.pan);
     // Bridge: cards cascade back down in a soft purr.

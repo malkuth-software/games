@@ -1533,7 +1533,9 @@ void Mowing::place_gnome() {
     gnome_.dance = static_cast<int>(next_random(random_) % 6U);
     gnome_.beat = 0;
     gnome_.sought = false;
-    gnome_say(random_unit(random_) < 0.5 ? "mm_gnome_hoo" : "mm_gnome_hoo2", 0.8, random_range(random_, 0.96, 1.04), x);
+    const char* const clip = random_unit(random_) < 0.5 ? "mm_gnome_hoo" : "mm_gnome_hoo2";
+    const double rate = random_range(random_, 0.96, 1.04);
+    gnome_say(clip, 0.8, rate, x);
 }
 
 void Mowing::update_gnome(double seconds) {

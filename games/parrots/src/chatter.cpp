@@ -330,6 +330,11 @@ std::string Script::ask_player() {
 }
 
 std::string Script::song() { return any(songs); }
-std::string Script::story() { return any(story_who) + " " + any(story_did) + ". " + any(story_end); }
+std::string Script::story() {
+    const std::string who = any(story_who);
+    const std::string did = any(story_did);
+    const std::string end = any(story_end);
+    return who + " " + did + ". " + end;
+}
 
 }  // namespace pt

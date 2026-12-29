@@ -179,7 +179,9 @@ void SwitchboxView::flip(int sw) {
     const FlipResult r = puzzle_.flip(sw);
     if (!r.accepted) { v.wiggle = 1; return; }
     v.on = 1;
-    play("switchbox_switch_on_0" + std::to_string(1 + std::rand() % 3), .9f, .95f + .1f * static_cast<float>(std::rand() % 10) / 10);
+    const int clip = 1 + std::rand() % 3;
+    const float rate = .95f + .1f * static_cast<float>(std::rand() % 10) / 10;
+    play("switchbox_switch_on_0" + std::to_string(clip), .9f, rate);
     actor_.flipped(sw, r.correct, r.solved);
     // the same switch over and over: on the fourth in a row she takes it away
     same_count_ = sw == same_sw_ ? same_count_ + 1 : 1;

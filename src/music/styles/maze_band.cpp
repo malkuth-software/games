@@ -408,7 +408,10 @@ double MazeBand::bus_power(Bus bus) const {
 }
 
 double MazeBand::jitter(double spread) {
-    const double sum = uniform() + uniform() + uniform() - 1.5;   // roughly normal, deviation 0.5
+    const double first = uniform();
+    const double second = uniform();
+    const double third = uniform();
+    const double sum = first + second + third - 1.5;   // roughly normal, deviation 0.5
     return sum * 2.0 * spread;
 }
 

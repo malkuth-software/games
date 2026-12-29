@@ -768,7 +768,9 @@ void plan_phrase(Score& s) {
         drop = nearest_chord_string(tonic, c, drop + r.pick(5) - 2, 5, string_count - 1);
         int string = drop;
         for (int i = 0; i < run; ++i) {
-            add_string(s, at + i * r.between(.18, .32), string, r.between(.13, .24) * (1 - .15 * i));
+            const double spacing = r.between(.18, .32);
+            const double gain = r.between(.13, .24) * (1 - .15 * i);
+            add_string(s, at + i * spacing, string, gain);
             string = std::max(0, string - 1 - r.pick(2));
         }
         at += r.between(.9, 2.8);
@@ -846,7 +848,12 @@ void run_chimes(Score& s) {
         s.run_left = 1 + static_cast<int>(r.unit() * (1 + 4 * s.gust));
     }
     // Strike: a neighbour of the last tube more often than not.
-    const int step = r.unit() < .7 ? (r.unit() < .5 ? -1 : 1) * (1 + r.pick(2)) : r.pick(6) - 2;
+    int step = 0;
+    if (r.unit() < .7) {
+        const int direction = r.unit() < .5 ? -1 : 1;
+        step = direction * (1 + r.pick(2));
+    } else
+        step = r.pick(6) - 2;
     s.last_tube = std::clamp(s.last_tube + step, 0, 5);
     const double strength = (.25 + .75 * s.gust) * r.between(.45, 1);
     const double pan = .35 + .05 * (s.last_tube - 2.5);
