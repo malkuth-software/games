@@ -32,12 +32,14 @@ jobs:
       fail-fast: false
       matrix:
         # The CI freeze (org variable CI_FREEZE=1) keeps the Linux x64 entry only,
-        # the one that runs on the self-hosted NUC (runs-on below).
+        # the one that runs on the self-hosted NUC (runs-on below). The macos-arm64
+        # entry is built on the Linux build host (owner ruling, 2026-12-23): its
+        # runner is ubuntu-24.04, which runs-on routes to the NUC.
         include: >-
           ${{ fromJSON(vars.CI_FREEZE == '1'
           && '[{"runner": "ubuntu-24.04", "platform": "linux-x64", "shell": "bash"}]'
           || '[{"runner": "windows-2022", "platform": "windows-x64", "shell": "bash"},
-          {"runner": "macos-15", "platform": "macos-arm64", "shell": "bash"},
+          {"runner": "ubuntu-24.04", "platform": "macos-arm64", "shell": "bash"},
           {"runner": "ubuntu-24.04", "platform": "linux-x64", "shell": "bash"},
           {"runner": "ubuntu-24.04-arm", "platform": "linux-arm64", "shell": "bash"}]') }}
     runs-on: ${{ matrix.runner == 'ubuntu-24.04' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.LINUX_X64_RUNNER || matrix.runner }}
@@ -73,58 +75,6 @@ jobs:
       - name: Build the own Windows runtime
         if: runner.os == 'Windows'
         uses: ./.github/actions/windows-own-runtime
-      # Our own LLVM package (harness/pinned_toolchain.py: llvm-23.1.7-gf1-macos-arm64 from
-      # malkuth-software/toolchain-cache, pinned by SHA-256 in harness/toolchain.lock),
-      # from actions/cache keyed on its SHA-256: fetched only on a miss.
-      - name: Key the pinned toolchain cache
-        id: pinned-toolchain-key
-        if: runner.os == 'macOS'
-        run: python3 "template_harness/harness/pinned_toolchain.py" cache-key --host macos-arm64 --cache "$RUNNER_TEMP/pinned-toolchain" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        id: pinned-toolchain
-        if: steps.pinned-toolchain-key.outputs.key != ''
-        with:
-          path: ${{ steps.pinned-toolchain-key.outputs.path }}
-          key: ${{ steps.pinned-toolchain-key.outputs.key }}
-      - name: Install macOS LLVM 23 compiler
-        if: runner.os == 'macOS'
-        run: |
-          brew install cmake ninja ccache zstd
-          prefix=$(python3 "template_harness/harness/pinned_toolchain.py" path --host macos-arm64 --cache "$RUNNER_TEMP/pinned-toolchain")
-          echo "$prefix/bin" >> "$GITHUB_PATH"
-          # Upstream clang finds no SDK by itself (Homebrew's had a config file for it);
-          # CMake builds that name one (llvm.cmake: the newest 15.x) override this.
-          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
-          echo "CC=clang" >> "$GITHUB_ENV"
-          echo "CXX=clang++" >> "$GITHUB_ENV"
-          echo "OBJCXX=clang++" >> "$GITHUB_ENV"
-          echo "GUI_FORMS_LLVM_RUNTIME=$PWD/.build/toolchain/llvm-23.1.7-macos14" >> "$GITHUB_ENV"
-      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: steps.pinned-toolchain-key.outputs.key != '' && steps.pinned-toolchain.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
-        with:
-          path: ${{ steps.pinned-toolchain-key.outputs.path }}
-          key: ${{ steps.pinned-toolchain-key.outputs.key }}
-      # The patched ld64.lld template_harness pins in harness/toolchain.lock
-      # (LLVM 23.1.7 with llvm/llvm-project PR #225055; the harness's
-      # docs/patched-linker.md): an Actions cache keyed by the asset's SHA-256,
-      # then pinned_lld.py, which downloads it from the public release on a
-      # miss and checks it either way. gui_forms/cmake/llvm.cmake finds it in
-      # the same directory (<workspace>/.toolchain/lld/<sha256>) and checks it
-      # again. As gui_forms_devkit's devkit-setup action.
-      - name: Name the pinned macOS linker
-        id: pinned-lld
-        if: runner.os == 'macOS'
-        run: python3 template_harness/harness/pinned_lld.py ci-outputs >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: runner.os == 'macOS'
-        with:
-          path: ${{ steps.pinned-lld.outputs.directory }}
-          key: games-pinned-lld-${{ steps.pinned-lld.outputs.sha256 }}
-      - name: Fetch and verify the pinned macOS linker
-        if: runner.os == 'macOS'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 template_harness/harness/pinned_lld.py path
       # The pinned LLVM (harness/linux_llvm.py), trimmed to what builds read, from
       # actions/cache keyed on the archive's sha256 and the trim recipe: a job
       # downloads the 1.2 GB archive only on a miss, and install reuses a hit
@@ -188,16 +138,6 @@ jobs:
         run: |
           platform="${{ matrix.platform }}"
           python3 tools/restore_toolkit_cache.py "$platform" || python tools/restore_toolkit_cache.py "$platform"
-      # No GUI.Forms release publishes the macOS 14 runtime for a checkpoint
-      # commit (only tested main builds publish one): build it with the harness,
-      # as GUI.Forms' own CI does, when the restore above found none.
-      - name: Build the macOS 14 LLVM runtime when none was restored
-        if: runner.os == 'macOS'
-        run: |
-          if [ ! -f "$GUI_FORMS_LLVM_RUNTIME/runtime-manifest.json" ]; then
-            python3 template_harness/harness/build_macos_runtimes.py --work "$RUNNER_TEMP/llvm-runtimes" --prefix "$GUI_FORMS_LLVM_RUNTIME" --jobs 4
-          fi
-          python3 template_harness/harness/macos_runtime_manifest.py "$GUI_FORMS_LLVM_RUNTIME"
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: objects
         with:
@@ -231,11 +171,27 @@ jobs:
             !.build/fetch/gui_forms_*-subbuild
           key: fetch-v2-${{ matrix.platform }}-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'tests/portable_*/CMakeLists.txt', 'gui_forms/cmake/Audio.cmake') }}
           restore-keys: fetch-v2-${{ matrix.platform }}-
+      # macOS on the Linux build host (owner ruling, 2026-12-23: the build host
+      # builds every macOS target, GitHub's Macs only run what it built): the
+      # Linux x64 build-time tools (built with the Linux runtime above), STXlib
+      # at the commit stx pins, the gf1 ld64.lld for linux-x64 (it fails while
+      # unpublished: nothing links with a stock ld64.lld) and STXlib's
+      # declaration-built runtimes (gui_forms .github/actions/macos-cross), then
+      # the options of STXlib's cmake/macos-from-linux.cmake for the configure.
+      - name: Prepare the macOS cross build
+        if: matrix.platform == 'macos-arm64'
+        uses: ./gui_forms/.github/actions/macos-cross
+      - name: Name the macOS cross options
+        if: matrix.platform == 'macos-arm64'
+        shell: bash
+        run: |
+          options="$(python3 gui_forms/tools/toolkit_configure.py toolchain) -DGUI_FORMS_HOST_TOOLS_DIR=$GUI_FORMS_HOST_TOOLS_DIR"
+          echo "MACOS_CROSS_OPTIONS=$options" >> "$GITHUB_ENV"
       - name: Configure public-API text consumer
         run: >-
           cmake -S tests/portable_text -B .build/native/text -G Ninja
           -DCMAKE_BUILD_TYPE=Release -DGAMES_TEST_VENDOR_FRAMES=ON -DGAMES_TEXT_SOURCE_DIR="$PWD/gui_forms"
-          ${WINDOWS_TOOLCHAIN_OPTIONS:--DCMAKE_TOOLCHAIN_FILE=$PWD/gui_forms/cmake/llvm.cmake}
+          ${WINDOWS_TOOLCHAIN_OPTIONS:-${MACOS_CROSS_OPTIONS:--DCMAKE_TOOLCHAIN_FILE=$PWD/gui_forms/cmake/llvm.cmake}}
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
           -DFETCHCONTENT_BASE_DIR="$PWD/.build/fetch" -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
       - name: Build native masks and Games adapters
