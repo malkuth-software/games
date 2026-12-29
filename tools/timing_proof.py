@@ -14,9 +14,13 @@ test: the digest of its inputs, the inputs, and the date it passed.
 
 The inputs are what decides the compiled code: the unit's folder and the
 other folders and files the test names (every file in them but the proofs),
-plus gui_forms.lock (the GUI.Forms commit, and through its stx.lock the
-STXlib commit) and harness.lock (the pinned compiler). The digest is SHA-256
-over each file's path relative to the root and its bytes with CRLF read as LF.
+plus devkit.toml (the GUI.Forms pin's floors), harness.lock (the devkit
+harness and through it the pinned compiler) and the GUI.Forms commit the
+build linked: the revision of .ci/gui_forms-resolved.json (the devkit
+harness's resolved record; through GUI.Forms' stx.lock it names the STXlib
+commit too), which moves while devkit.toml stays. The digest is SHA-256 over
+each file's path relative to the root and its bytes with CRLF read as LF, then
+that revision; with no record (GUI.Forms not resolved) there is no digest.
 
 gate compares the current digest with the recorded one. Equal: it prints the
 proof and exits 77, which the test reports as skipped. Different, or no proof
@@ -31,6 +35,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import shlex
 import subprocess
@@ -38,7 +43,22 @@ import sys
 
 SKIP: int = 77
 PROOF_NAME: str = "timing_proof.json"
-PINS: tuple[str, ...] = ("gui_forms.lock", "harness.lock")
+PINS: tuple[str, ...] = ("devkit.toml", "harness.lock")
+RESOLVED_RECORD: str = ".ci/gui_forms-resolved.json"
+FULL_COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
+def linked_revision(root: Path) -> str:
+    """The GUI.Forms commit whose SDK the build linked, from the resolved record."""
+    path: Path = root / RESOLVED_RECORD
+    if not path.is_file():
+        raise SystemExit("timing_proof: no " + RESOLVED_RECORD + " under " + str(root)
+                         + ": resolve GUI.Forms first (the devkit harness's resolve_gui_forms.py resolve)")
+    record = json.loads(path.read_text(encoding="utf-8"))
+    revision = record.get("revision") if isinstance(record, dict) else None
+    if not isinstance(revision, str) or FULL_COMMIT.fullmatch(revision) is None:
+        raise SystemExit("timing_proof: " + str(path) + " names no full GUI.Forms commit (revision)")
+    return revision
 
 
 def input_files(root: Path, inputs: list[str]) -> list[Path]:
@@ -64,6 +84,7 @@ def digest(root: Path, inputs: list[str]) -> str:
     for path in input_files(root, inputs):
         total.update(path.relative_to(root).as_posix().encode("utf-8") + b"\0")
         total.update(hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).digest())
+    total.update(b"gui_forms\0" + linked_revision(root).encode("ascii"))
     return total.hexdigest()
 
 

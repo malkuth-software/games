@@ -1,0 +1,138 @@
+# The GUI.Forms a PlaySuite build links, in the devkit's form (gui_forms_devkit
+# .github/workflows/build.yml): devkit.toml's pin (major, version floor and
+# revision floor) resolved to one green GUI.Forms build
+# (harness/harness/resolve_gui_forms.py; its record is
+# .ci/gui_forms-resolved.json), that build's prebuilt SDK at the fixed
+# .sdk/gui-forms-sdk and its C++ runtime, and the toolchain the configure
+# names. Nothing of GUI.Forms is compiled: CMakeLists.txt includes the devkit's
+# build guard, which stops a configure that would compile it. Run it after
+# .github/actions/suite-setup.
+#
+# Per platform:
+# - linux-*: the runtime verified, or built (restore_local.py runtime, at
+#   GAMES_LLVM_RUNTIME), and the harness's harness/cmake/llvm.cmake.
+# - windows-*: STXlib's own runtime at the resolved revision
+#   (.github/actions/windows-own-runtime) and GUI.Forms' llvm-windows-msvc.cmake
+#   in its own-runtime mode.
+# - macos-arm64, on the Linux build host (owner ruling, 2026-12-23: the build
+#   host builds every macOS target, GitHub's Macs only run what it built): the
+#   macOS SDK, the linux-x64 SDK of the same build at .sdk/host-tools for the
+#   build-time tools a cross build runs (GUI_FORMS_HOST_TOOLS_DIR,
+#   GUI.Forms cmake/HostTools.cmake), and GUI.Forms' tools/macos_cross.py
+#   prepare at the resolved revision: STXlib at the commit stx pins, the gf1
+#   ld64.lld for linux-x64 and STXlib's declaration-built runtimes at
+#   .build/toolchain/llvm-23.1.7-macos14, then STXlib's
+#   cmake/macos-from-linux.cmake. The configure goes through the fixed root
+#   /tmp/macos-nuc/src, a link to the workspace on both machines, so the tree's
+#   paths hold on the Mac that packages it.
+#
+# Afterwards: GAMES_TOOLCHAIN_OPTIONS (the configure's toolchain options),
+# GAMES_ROOT (the root to configure through: the fixed root for macOS, else
+# empty for the workspace) and GAMES_SDK (the SDK prefix the packagers read).
+name: GUI.Forms SDK
+description: Resolve devkit.toml's GUI.Forms pin, fetch that build's SDK and runtime, and name the toolchain
+inputs:
+  platform:
+    description: linux-x64, linux-arm64, macos-arm64 or windows-x64
+    required: true
+outputs:
+  revision:
+    description: the resolved GUI.Forms commit
+    value: ${{ steps.resolved.outputs.revision }}
+  short:
+    description: its first 12 characters, for cache keys
+    value: ${{ steps.resolved.outputs.short }}
+runs:
+  using: composite
+  steps:
+    - name: Resolve GUI.Forms
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python -B "$DEVKIT_HARNESS/resolve_gui_forms.py" resolve --devkit devkit.toml --workspace .
+    - name: Name the resolved revision
+      id: resolved
+      shell: bash
+      run: |
+        python -c 'import json; r = json.load(open(".ci/gui_forms-resolved.json"))["revision"]; print("revision=" + r); print("short=" + r[:12])' >> "$GITHUB_OUTPUT"
+        cat "$GITHUB_OUTPUT"
+    # The build-time tools of the same build, for the macOS cross build: the
+    # linux-x64 SDK holds them in bin/ (and stx-package/stx/bin/), where
+    # cmake/HostTools.cmake looks. fetch unpacks at the fixed path, so it moves.
+    - name: Fetch the build host's tools
+      if: inputs.platform == 'macos-arm64'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -B "$DEVKIT_HARNESS/resolve_gui_forms.py" fetch --platform linux-x64 --workspace .
+        rm -rf .sdk/host-tools
+        mv .sdk/gui-forms-sdk .sdk/host-tools
+        echo "GUI_FORMS_HOST_TOOLS_DIR=$GITHUB_WORKSPACE/.sdk/host-tools" >> "$GITHUB_ENV"
+    # The SDK at the fixed .sdk/gui-forms-sdk, and the build's runtime asset
+    # when it has one.
+    - name: Fetch the SDK and the runtime
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -B "$DEVKIT_HARNESS/resolve_gui_forms.py" fetch --platform "${{ inputs.platform }}" --workspace .
+        sdk="$(cd "$GITHUB_WORKSPACE" && { pwd -W 2>/dev/null || pwd; })/.sdk/gui-forms-sdk"
+        echo "GAMES_SDK=$sdk" >> "$GITHUB_ENV"
+    - name: Verify the Linux runtime, or build it
+      if: startsWith(inputs.platform, 'linux-')
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -B "$DEVKIT_HARNESS/restore_local.py" runtime --platform "${{ inputs.platform }}"
+        echo "GAMES_TOOLCHAIN_OPTIONS=-DCMAKE_TOOLCHAIN_FILE=$GITHUB_WORKSPACE/.devkit/harness/harness/cmake/llvm.cmake" >> "$GITHUB_ENV"
+    - uses: ./.github/actions/windows-own-runtime
+      id: own-runtime
+      if: startsWith(inputs.platform, 'windows-')
+      with:
+        revision: ${{ steps.resolved.outputs.revision }}
+        arch: ${{ inputs.platform == 'windows-arm64' && 'arm64' || 'x64' }}
+    - name: Name the Windows toolchain
+      if: startsWith(inputs.platform, 'windows-')
+      shell: bash
+      env:
+        TOOLCHAIN: ${{ steps.own-runtime.outputs.toolchain }}
+        OPTIONS: ${{ steps.own-runtime.outputs.cmake-options }}
+      run: echo "GAMES_TOOLCHAIN_OPTIONS=-DCMAKE_TOOLCHAIN_FILE=$TOOLCHAIN $OPTIONS" >> "$GITHUB_ENV"
+    - uses: ./.github/actions/gui-forms-tools
+      if: inputs.platform == 'macos-arm64'
+      with:
+        revision: ${{ steps.resolved.outputs.revision }}
+    - name: Key the macOS runtimes from STXlib's declarations
+      id: macos-key
+      if: inputs.platform == 'macos-arm64'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: python -B .ci/gui_forms-tools/tools/macos_cross.py key --github-output
+    - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      if: inputs.platform == 'macos-arm64'
+      with:
+        path: .build/toolchain/llvm-23.1.7-macos14
+        key: games-macos-cross-runtimes-v1-${{ steps.macos-key.outputs.key }}
+    # macos_cross.py lays its work out beside the tools' checkout (.ci/.ci/macos-cross)
+    # and points the fixed root at .ci, the folder holding gui_forms-tools/ and
+    # template_harness/; the application is configured from the workspace, so
+    # the root is pointed there afterwards.
+    - name: Prepare the macOS cross build
+      if: inputs.platform == 'macos-arm64'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        python -B .ci/gui_forms-tools/tools/macos_cross.py prepare --runtimes .build/toolchain/llvm-23.1.7-macos14 --jobs 4 --github-env
+        ln -sfn "$GITHUB_WORKSPACE" /tmp/macos-nuc/src
+        echo "GAMES_ROOT=/tmp/macos-nuc/src" >> "$GITHUB_ENV"
+    - name: Name the macOS cross options
+      if: inputs.platform == 'macos-arm64'
+      shell: bash
+      run: |
+        options="$(python -B .ci/gui_forms-tools/tools/toolkit_configure.py toolchain) -DGUI_FORMS_HOST_TOOLS_DIR=$GUI_FORMS_HOST_TOOLS_DIR"
+        echo "GAMES_TOOLCHAIN_OPTIONS=$options" >> "$GITHUB_ENV"
+        echo "GAMES_TOOLCHAIN_OPTIONS=$options"

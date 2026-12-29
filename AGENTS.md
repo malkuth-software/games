@@ -118,7 +118,7 @@ CI tests only what is nondeterministic or depends on the platform: windows, draw
 audio, files, threads and the shared engines. Deterministic game mechanics (rules,
 solvers, simulations, generators) are checked at design time: their tests carry the
 CTest label `design`, CI runs `ctest -LE design`, and whoever changes a game's rules
-runs `ctest -L design` on the M4. Label a new game's mechanics tests `design`. Design
+runs `ctest -L design` on the NUC. Label a new game's mechanics tests `design`. Design
 tests never read a clock (`tests/test_design_tests_read_no_clock.py`).
 
 Checks of wall time or cost (a minute of the banjo band, a paper tile, Rock Stack's
@@ -127,9 +127,10 @@ registered by `games_timing_test` (`cmake/TimingProof.cmake`) only when the buil
 configured with `-DGAMES_TIMING_TESTS=ON`; default and design runs leave them out. A
 timing test runs only for code whose timing is unproven. Its unit (a game or engine
 folder) keeps `timing_proof.json`: per test, the digest of the inputs that decide the
-measured code (the unit, the folders it compiles from, `gui_forms.lock`, which pins
-GUI.Forms and through it STXlib, and `harness.lock`, which pins the compiler) and the
-date it passed. `tools/timing_proof.py gate` compares the current digest with the
+measured code (the unit, the folders it compiles from, `devkit.toml` and `harness.lock`,
+which pin GUI.Forms' floors and the compiler, and the GUI.Forms commit the build linked,
+from `.ci/gui_forms-resolved.json`, which through GUI.Forms names STXlib) and the date
+it passed. `tools/timing_proof.py gate` compares the current digest with the
 recorded one: equal, the test exits 77 and CTest reports it skipped with the reason;
 different or absent, the test runs. A pass prints the `tools/timing_proof.py record`
 command and writes nothing; the integrator runs `ctest -L timing` on a build configured
@@ -142,12 +143,14 @@ executables that pass falsely.
 ## Building
 
 [docs/BUILDING.md](docs/BUILDING.md) and `.github/workflows/applications.yml` are the
-recipe for the complete application and its packages. Release CI pins GUI.Forms
-at the commit `gui_forms.lock` names (`1604fb1e5f078c7691e7d2d4674eb4c84ae8a90a`, GUI.Forms main) from `malkuth-software/gui_forms` and follows
-its LLVM 23.1.7 contract on every platform (macOS 14.0 Apple silicon with GUI.Forms'
-bundled runtime, Windows 10, Ubuntu 24.04), restoring that revision's published
-compiler cache. Ogg Vorbis is decoded by GUI.Forms' stx_vorbis; packages carry its
-notices.
+recipe for the complete application and its packages. PlaySuite takes GUI.Forms as
+the devkit does: `devkit.toml` names its major and two floors (version 1.0.6 and
+commit `1604fb1e5f078c7691e7d2d4674eb4c84ae8a90a`, GUI.Forms main on 2026-12-29), and
+every build links the prebuilt SDK of the newest complete, green GUI.Forms build at or
+above them; the devkit's build guard stops any configure that would compile GUI.Forms.
+It follows GUI.Forms' LLVM 23.1.7 contract on every platform (macOS 14.0 Apple silicon,
+built on the Linux build host; Windows 10; Ubuntu 24.04). Ogg Vorbis is decoded by
+GUI.Forms' stx_vorbis; packages carry its notices.
 
 Every change reaches `main` through a pull request; nobody pushes to `main`, people
 and workflows alike. A pull request merges only when every check on its final head is
@@ -158,14 +161,15 @@ branch protection requires. Each push to `main` publishes a release (`tools/publ
 `GAMES_BASE_VERSION` major.minor, patch = baseline patch + run number), so merge only
 what is ready to ship on its own.
 
-PlaySuite is a `template_harness` product (`projects/games.toml` there; `harness.lock`
-here pins the harness commit). Its checkout is the workspace root: the harness sits
-at `template_harness/`, the notes at `notes/` and `notes-games/` (the `games` branch
-of `malkuth-software/notes`, which holds PlaySuite's records, proposals, interviews,
-decisions and studies), and build trees at `.build/native-<platform>/games*`, all
-ignored. `template_harness/bootstrap.sh --workspace DIR --project games` sets a
-workspace up; its smoke build is `tools/harness_smoke.py` (the portable core with the
-harness's LLVM 23 toolchain file, then the `storage` test).
+PlaySuite is a `gui_forms_devkit` product (`harness.toml` here is its project file;
+`harness.lock` pins the devkit commit). Its checkout is the workspace root: the devkit
+harness sits at `.devkit/`, the resolved SDK at `.sdk/gui-forms-sdk`, the notes at
+`notes/` and `notes-games/` (the `games` branch of `malkuth-software/notes`, which holds
+PlaySuite's records, proposals, interviews, decisions and studies), and build trees at
+`.build/native-<platform>/games*`, all ignored. The devkit's
+`bootstrap.sh --workspace DIR --project-file DIR/harness.toml` sets a workspace up; its
+smoke build is `tools/harness_smoke.py` (the portable core with the harness's LLVM 23
+toolchain file, then the `storage` test).
 
 The portable core configures without GUI.Forms and builds every game core, engine
 and their tests, but not the graphical application:
@@ -176,7 +180,7 @@ cmake --build .build/portable-core --parallel 2
 ctest --test-dir .build/portable-core --output-on-failure --timeout 120
 ```
 
-The `core` job (`native-core.yml`) runs that profile on Windows x64, macOS arm64,
+The `core` job (`native-core.yml`) runs that profile on Windows x64 (the application's macOS leg compiles the cores on the build host),
 Linux x64 and Linux arm64. The portable text and audio adapters have their own
 workflows (`native-text.yml`, `runtime-assets.yml`), which run only for the changes
 `tools/ci_changes.py` selects (it holds their paths); `tests/portable_text` and
@@ -190,35 +194,13 @@ same locally before publishing a change to the cores or engines:
 are defects, never accepted as flakes; `tools/sanitizer/lsan.supp` takes a leak only
 with a comment naming why it is not one.
 
-### The M4 Mini
+### Native builds
 
-The authoritative checkout is `/Users/ultimussecundai/Developer/playsuite-games`.
-`m4build` syncs the checkout it is run from to its own mirror under
-`~/Developer/CodexBuilds/` on the M4 and runs a command there; the mirror is
-disposable build input and takes no source edits. Build in the mirror of the checkout
-being edited, never in another checkout's. The current native build is
-`.build/app-dogfood`, against `~/Developer/PlaysuiteDependencies/toolkit-dogfood`
-(the pinned GUI.Forms with its macOS 14 runtime and prebuilt CPU Skia) and the
-prepared runtime `.build/runtime-shell`. The development compiler is Homebrew LLVM
-23.1.7, as release CI uses. Every configure passes the ccache launchers; a cold
-toolkit build without them takes about twenty minutes.
+`python3 tools/build_in_house.py` builds and packages the application for the machine
+it runs on against the resolved SDK (docs/BUILDING.md, "Local and in-house builds");
+the tree is `.build/native-<platform>/games`. Keep it at two jobs on a shared host.
 
-```sh
-/Users/ultimussecundai/.local/bin/m4build -- sh -c '
-  D=$HOME/Developer/PlaysuiteDependencies/toolkit-dogfood
-  export PATH=/opt/homebrew/opt/llvm@23/bin:/opt/homebrew/bin:$PATH
-  export CC=clang CXX=clang++ OBJCXX=clang++ CCACHE_BASEDIR=$PWD CCACHE_COMPILERCHECK=content
-  export GUI_FORMS_LLVM_RUNTIME=$D/toolchain/llvm-23.1.7-macos14
-  cmake -S . -B .build/app-dogfood -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_TOOLCHAIN_FILE=$D/gui_forms/cmake/llvm.cmake \
-    -DGAMES_TOOLKIT_SOURCE_DIR=$D/gui_forms -DGAMES_RUNTIME_ASSET_DIR=$PWD/.build/runtime-shell \
-    -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache \
-    -DGUI_FORMS_SKIA_PREBUILT=ON -DGUI_FORMS_SKIA_OUT=$D/skia-out &&
-  cmake --build .build/app-dogfood --target all -j2 &&
-  ctest --test-dir .build/app-dogfood -LE design --output-on-failure --timeout 300'
-```
-
-The native executable is `.build/app-dogfood/games.app/Contents/MacOS/games`. Use
+On macOS the native executable is `.build/native-macos-arm64/games/games.app/Contents/MacOS/games`. Use
 `--list-games`, `--game <id> --standalone --dev`, or `--dev --script <file>` for
 isolated native checks; a script is lines of `<milliseconds> <verb>` ending in
 `quit`, with the verbs `help`, `shelf`, `open <id>`, `command <id>`, `action <code>`,

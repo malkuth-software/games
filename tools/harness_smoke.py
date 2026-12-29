@@ -3,13 +3,13 @@
 
     python3 tools/harness_smoke.py [--platform P] [--jobs N] [--define NAME=VALUE ...]
 
-Run from the workspace root, which is PlaySuite's checkout (projects/games.toml
-in template_harness: source_dir "."), with LLVM 23.1.7, CMake and Ninja on
-PATH, as the bootstrap leaves them:
+Run from the workspace root, which is PlaySuite's checkout (harness.toml:
+source_dir "."), with LLVM 23.1.7, CMake and Ninja on PATH, as the devkit's
+bootstrap leaves them:
 
 1. configures the portable core (GAMES_BUILD_APPLICATION=OFF: every game core
-   and engine, no GUI.Forms) with the pinned harness's
-   template_harness/harness/cmake/llvm.cmake into
+   and engine, no GUI.Forms) with the pinned devkit harness's
+   harness/cmake/llvm.cmake (.devkit/harness/harness, or DEVKIT_HARNESS) into
    .build/native-<platform>/games-core, through ccache when it is on PATH,
    with each --define as a cache entry (for example
    FETCHCONTENT_SOURCE_DIR_<NAME>=<a local copy of a fetched dependency at its pin>);
@@ -34,8 +34,11 @@ import subprocess
 import sys
 
 ROOT: Path = Path(__file__).resolve().parent.parent
-TOOLCHAIN_FILE: Path = ROOT / 'template_harness' / 'harness' / 'cmake' / 'llvm.cmake'
-# projects/games.toml: env_prefix GAMES, build_name games.
+# The devkit harness's tools at the commit harness.lock pins (CI checks the devkit out at
+# .devkit/ and names the directory DEVKIT_HARNESS).
+HARNESS: Path = Path(os.environ.get('DEVKIT_HARNESS') or ROOT / '.devkit' / 'harness' / 'harness')
+TOOLCHAIN_FILE: Path = HARNESS / 'cmake' / 'llvm.cmake'
+# harness.toml: env_prefix GAMES, build_name games.
 ENV_PREFIX: str = 'GAMES'
 RUNTIME_VARIABLE: str = ENV_PREFIX + '_LLVM_RUNTIME'
 MACOS_RUNTIME: Path = ROOT / '.build' / 'toolchain' / 'llvm-23.1.7-macos14'
@@ -67,7 +70,7 @@ def smoke_environment(platform: str) -> dict[str, str] | None:
     if platform == 'macos-arm64' and RUNTIME_VARIABLE not in environment:
         if not MACOS_RUNTIME.is_dir():
             print('Set ' + RUNTIME_VARIABLE + ' to the LLVM 23.1.7 runtime for macOS 14, or build it at '
-                  + str(MACOS_RUNTIME) + ' (template_harness/harness/restore_local.py toolchain says how)',
+                  + str(MACOS_RUNTIME) + ' (the devkit harness's restore_local.py runtime says how)',
                   flush=True)
             return None
         environment[RUNTIME_VARIABLE] = str(MACOS_RUNTIME)
@@ -101,8 +104,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument('--define', action='append', default=[], metavar='NAME=VALUE')
     arguments: argparse.Namespace = parser.parse_args(argv)
     if not TOOLCHAIN_FILE.is_file():
-        print('No harness at ' + str(TOOLCHAIN_FILE.parent.parent.parent)
-              + ': check it out first (template_harness/harness/lock.py checkout template_harness)', flush=True)
+        print('No devkit harness at ' + str(HARNESS)
+              + ': check gui_forms_devkit out at .devkit/ at the commit harness.lock pins', flush=True)
         return 1
     platform: str = arguments.platform if arguments.platform else host_platform_name()
     environment: dict[str, str] | None = smoke_environment(platform)

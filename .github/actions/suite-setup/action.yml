@@ -1,0 +1,123 @@
+# PlaySuite's toolchain and compile environment on one build runner, as the
+# devkit's own .github/actions/devkit-setup sets them for a devkit build: the
+# harness at harness.lock's commit (.devkit/, devkit-checkout), the pinned
+# LLVM 23.1.7, its Actions caches, the Ubuntu packages and the ccache settings
+# every published GUI.Forms SDK and cache was filled with. It leaves GUI.Forms
+# to .github/actions/gui-forms-sdk (the resolved build's SDK and runtime).
+#
+# Build runners are Windows and Linux only: the Linux build host builds every
+# macOS target too (owner ruling, 2026-12-23), so there are no Mac-native
+# toolchain or linker steps here; a Mac only packages what it built
+# (applications.yml, application-macos-package).
+#
+# Afterwards: HARNESS_PROJECT (harness.toml), HARNESS_WORKSPACE and
+# HARNESS_ENV_PREFIX=GAMES for the harness tools, DEVKIT_HARNESS (the
+# harness's tool directory), GAMES_LLVM_RUNTIME for harness/cmake/llvm.cmake
+# on Linux, the ccache settings (CCACHE_BASEDIR is the workspace, so a cache
+# restores on any runner) and the output `identity` (compiler_identity.py).
+name: suite setup
+description: The harness, toolchain, compile environment and project settings for a PlaySuite build
+inputs:
+  linux-profile:
+    description: the harness.toml [linux_packages] profile to install on Linux
+    default: programs
+  save-packages:
+    description: whether this run may save the Ubuntu package cache (main only)
+    default: 'false'
+outputs:
+  identity:
+    description: the compiler and runner image identity, for cache keys
+    value: ${{ steps.compiler.outputs.identity }}
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/devkit-checkout
+    # The Windows tools the harness pins (harness/harness/windows_toolchain.json:
+    # LLVM 23.1.7's, CMake's, Ninja's and ccache's own release archives, checked
+    # by sha256), the same ones GUI.Forms' CI builds its SDK with, put on PATH
+    # for the runner's Git Bash. No MSYS2.
+    - name: Restore the pinned Windows tools
+      if: runner.os == 'Windows'
+      uses: ./.devkit/.github/actions/windows-tools
+      with:
+        path: .devkit/harness
+    # Name the compiler as GUI.Forms' CI does. CMake otherwise picks the runner's
+    # C:\mingw64 gcc, or cc.exe and c++.exe: other files to ccache.
+    - name: Name the Windows compiler
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        echo "CC=clang" >> "$GITHUB_ENV"
+        echo "CXX=clang++" >> "$GITHUB_ENV"
+    - name: Name the Linux package cache
+      id: linux-image
+      if: runner.os == 'Linux'
+      shell: bash
+      run: echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      id: linux-packages
+      if: runner.os == 'Linux'
+      with:
+        path: ${{ runner.temp }}/apt-archives
+        key: games-debs-v2-${{ inputs.linux-profile }}-${{ runner.arch }}-${{ hashFiles('.devkit/harness/harness/install_linux_ci_packages.sh', 'harness.toml') }}-${{ steps.linux-image.outputs.image }}
+    # The pinned LLVM (harness/linux_llvm.py), trimmed to what builds read, from
+    # actions/cache keyed on the archive's sha256 and the trim recipe: a job
+    # downloads the 1.2 GB archive only on a miss, and install reuses a hit
+    # only when its tree digest checks.
+    - name: Key the pinned LLVM cache
+      id: linux-llvm-key
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        echo "HARNESS_TOOLCHAIN_CACHE=$RUNNER_TEMP/linux-llvm" >> "$GITHUB_ENV"
+        python3 "$DEVKIT_HARNESS/linux_llvm.py" cache-key --cache "$RUNNER_TEMP/linux-llvm" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      id: linux-llvm
+      if: runner.os == 'Linux'
+      with:
+        path: ${{ steps.linux-llvm-key.outputs.path }}
+        key: ${{ steps.linux-llvm-key.outputs.key }}
+    # The profile's packages, then the pinned LLVM 23.1.7 at /usr/lib/llvm-23
+    # (install_linux_ci_packages.sh puts its bin/ on PATH). GUI.Forms links
+    # LLVM's libc++ 23, libc++abi and libunwind statically on Linux, and so
+    # does the app (GAMES_LLVM_RUNTIME: the runtime the SDK's build publishes,
+    # verified or built by restore_local.py runtime in gui-forms-sdk).
+    - name: Install Linux dependencies
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sh "$DEVKIT_HARNESS/install_linux_ci_packages.sh" "${{ inputs.linux-profile }}" "$RUNNER_TEMP/apt-archives"
+        echo "CC=clang" >> "$GITHUB_ENV"
+        echo "CXX=clang++" >> "$GITHUB_ENV"
+        directory="$(python3 "$DEVKIT_HARNESS/linux_runtime_manifest.py" --directory-name)"
+        echo "GAMES_LLVM_RUNTIME=$GITHUB_WORKSPACE/.build/toolchain/$directory" >> "$GITHUB_ENV"
+    - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      if: runner.os == 'Linux' && steps.linux-llvm-key.outputs.key != '' && steps.linux-llvm.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+      with:
+        path: ${{ steps.linux-llvm-key.outputs.path }}
+        key: ${{ steps.linux-llvm-key.outputs.key }}
+    - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      if: runner.os == 'Linux' && inputs.save-packages == 'true' && steps.linux-packages.outputs.cache-hit != 'true'
+      with:
+        path: ${{ runner.temp }}/apt-archives
+        key: ${{ steps.linux-packages.outputs.cache-primary-key }}
+    # Exactly LLVM 23.1.7 on every host, or the job stops here. On Windows the
+    # pinned LLVM is first on PATH (windows-tools above).
+    - name: Identify the compiler
+      id: compiler
+      shell: bash
+      run: python "$DEVKIT_HARNESS/compiler_identity.py"
+    - name: Configure the compiler cache
+      shell: bash
+      run: |
+        # Windows: D:/a/... (pwd -W), as GUI.Forms' CI fills its caches.
+        cache_base="$(cd "$GITHUB_WORKSPACE" && { pwd -W 2>/dev/null || pwd; })"
+        cache_dir="$cache_base/.ccache"
+        {
+          echo "CCACHE_DIR=$cache_dir"
+          echo "CCACHE_BASEDIR=$cache_base"
+          echo "CCACHE_COMPILERCHECK=content"
+          echo "CCACHE_SLOPPINESS=pch_defines,time_macros"
+          echo "CCACHE_MAXSIZE=900M"
+          echo "LANG=C.UTF-8"
+        } >> "$GITHUB_ENV"

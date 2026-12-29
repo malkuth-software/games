@@ -26,7 +26,7 @@ ARCHES = ("x64", "arm64")
 
 
 def default_arch():
-    """The target CI names (HARNESS_WINDOWS_ARCH, template_harness harness/windows_target.py), else x64."""
+    """The target CI names (HARNESS_WINDOWS_ARCH, the devkit harness's harness/windows_target.py), else x64."""
     named = os.environ.get("HARNESS_WINDOWS_ARCH", "").strip().lower()
     return named if named in ARCHES else "x64"
 
@@ -113,7 +113,7 @@ def main():
     parser.add_argument("--toolkit", type=Path, required=True, help="installed GUI.Forms SDK prefix")
     # The packaged source commit; this checkout's HEAD through git when omitted.
     parser.add_argument("--source-revision", help="source commit recorded in package-manifest.json")
-    # A further directory to take imported DLLs from; the build and its toolkit tree are always read.
+    # A further directory to take imported DLLs from (CI: the SDK's bin/); the build is always read.
     parser.add_argument("--runtime-dir", type=Path)
     parser.add_argument("--output", type=Path, default=Path("dist"))
     parser.add_argument("--installer", action="store_true")
@@ -126,7 +126,7 @@ def main():
     executable = bundle / "games.exe"
     shutil.copy2(args.build / "games.exe", executable)
     candidates = {}
-    for directory in (args.build, args.build / "toolkit") + ((args.runtime_dir,) if args.runtime_dir else ()):
+    for directory in (args.build,) + ((args.runtime_dir,) if args.runtime_dir else ()):
         for path in directory.glob("*.dll"):
             candidates.setdefault(path.name.lower(), path)
     pending = [executable]

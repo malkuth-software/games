@@ -1,0 +1,60 @@
+# GUI.Forms' build tools at the resolved GUI.Forms revision, laid out as
+# GUI.Forms' own CI lays them out: a sparse checkout of that commit (tools/,
+# cmake/, stx.lock, harness.lock) at .ci/gui_forms-tools, and template_harness
+# at the commit its harness.lock pins at .ci/template_harness, the folder its
+# tools find beside their checkout (tools/harness_link.py). Nothing here is
+# compiled: the Windows own runtime (.github/actions/windows-own-runtime) and
+# the macOS cross build's preparation (.github/actions/gui-forms-sdk) run these
+# tools; the application links the prebuilt SDK of the same revision.
+name: GUI.Forms tools
+description: Check out GUI.Forms' tools at the resolved revision, with the template_harness they pin
+inputs:
+  revision:
+    description: the resolved GUI.Forms commit (.ci/gui_forms-resolved.json)
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        repository: malkuth-software/gui_forms
+        ref: ${{ inputs.revision }}
+        path: .ci/gui_forms-tools
+        persist-credentials: false
+        sparse-checkout: |
+          tools
+          cmake
+          stx.lock
+          harness.lock
+        sparse-checkout-cone-mode: false
+    # GUI.Forms' tools find template_harness beside their checkout
+    # (tools/harness_link.py: <checkout>/../template_harness, here
+    # .ci/template_harness) at the commit its harness.lock pins, as GUI.Forms'
+    # own .github/actions/harness-checkout lays it out; own_runtime.py
+    # evidence --dlls imports ci_build, which needs it.
+    - name: Read GUI.Forms' harness.lock
+      id: harness-lock
+      shell: bash
+      run: |
+        lock=.ci/gui_forms-tools/harness.lock
+        if [ ! -f "$lock" ]; then
+          echo "GUI.Forms at ${{ inputs.revision }} has no harness.lock; its tools run without template_harness"
+          exit 0
+        fi
+        repositories=$(sed -n 's/^repository[[:space:]]*=[[:space:]]*"\([A-Za-z0-9_.-]*\/[A-Za-z0-9_.-]*\)".*$/\1/p' "$lock")
+        commits=$(sed -n 's/^commit[[:space:]]*=[[:space:]]*"\([0-9a-f]\{40\}\)".*$/\1/p' "$lock")
+        if [ -z "$repositories" ] || [ "$(printf '%s\n' "$repositories" | wc -l)" -ne 1 ]; then
+          echo "::error::$lock needs exactly one line repository = \"owner/name\""; exit 1
+        fi
+        if [ -z "$commits" ] || [ "$(printf '%s\n' "$commits" | wc -l)" -ne 1 ]; then
+          echo "::error::$lock needs exactly one line commit = \"<40 lowercase hexadecimal characters>\""; exit 1
+        fi
+        echo "repository=$repositories" >> "$GITHUB_OUTPUT"
+        echo "commit=$commits" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      if: steps.harness-lock.outputs.commit != ''
+      with:
+        repository: ${{ steps.harness-lock.outputs.repository }}
+        ref: ${{ steps.harness-lock.outputs.commit }}
+        path: .ci/template_harness
+        persist-credentials: false

@@ -26,7 +26,7 @@ ROOT: Path = Path(__file__).resolve().parent.parent
 TEXT: tuple[str, ...] = (
     'src/text_requests.*', 'src/game_text.*', 'src/bar_music.*', 'assets/fonts/**', 'games/eggy/**',
     'games/fourpegs/**', 'games/atomprobe/**', 'games/switchbox/**', 'tests/*frame*', 'tests/*text*',
-    'tests/portable_text/**', 'tools/restore_*.py', 'tools/package_common.py', 'tools/ci_changes.py',
+    'tests/portable_text/**', 'devkit.toml', 'harness.toml', 'cmake/GuiFormsSdk.cmake', 'tools/package_common.py', 'tools/ci_changes.py',
     'harness.lock', '.github/actions/**', '.github/workflows/native-text.yml')
 # GUI.Forms Audio as an outside consumer (runtime-assets.yml). The application jobs
 # already decode every prepared asset (tests/audio_tests.cpp), so assets and new games
@@ -34,7 +34,7 @@ TEXT: tuple[str, ...] = (
 AUDIO: tuple[str, ...] = (
     'src/*audio*', 'src/pcm_player.*', 'src/bar_music.*', 'tests/bar_music*', 'tests/portable_audio/**',
     'tests/*audio*', 'games/eggy/**', 'games/fourpegs/**', 'games/atomprobe/**', 'games/switchbox/**',
-    'tools/restore_*.py', 'tools/package_common.py', 'tools/ci_changes.py', 'harness.lock',
+    'devkit.toml', 'harness.toml', 'cmake/GuiFormsSdk.cmake', 'tools/package_common.py', 'tools/ci_changes.py', 'harness.lock',
     '.github/actions/**', '.github/workflows/runtime-assets.yml')
 SUITES: tuple[tuple[str, tuple[str, ...]], ...] = (('text', TEXT), ('audio', AUDIO))
 

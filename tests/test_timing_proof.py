@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """tools/timing_proof.py: a timing test runs exactly while its inputs differ from the recorded proof.
 
-Fixtures cover the class: the digest follows every input file and nothing else
-(a proof file, a cache), the gate skips with 77 on a match and runs otherwise,
+Fixtures cover the class: the digest follows every input file, the pins and the
+GUI.Forms commit the build linked, and nothing else (a proof file, a cache); a
+tree whose linked commit is unknown has no digest; the gate skips with 77 on a
+match and runs otherwise,
 a pass never writes the proof but prints the command that does, and every
 registered timing test names a unit that exists.
 """
@@ -10,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import json
 from pathlib import Path
 import re
 import sys
@@ -26,7 +29,8 @@ REGISTRATION = re.compile(r"\bgames_timing_test\s*\(\s*NAME\s+(\S+)\s+UNIT\s+(\S
 
 def tree(root: Path) -> None:
     for name, text in {"games/g/src/a.cpp": "int a;\n", "games/g/build.cmake": "# g\n", "src/music/b.hpp": "int b;\n",
-                       "gui_forms.lock": "commit = \"1\"\n", "harness.lock": "commit = \"2\"\n"}.items():
+                       "devkit.toml": "minimum = \"1.0.6\"\n", "harness.lock": "commit = \"2\"\n",
+                       proof.RESOLVED_RECORD: json.dumps({"revision": "a" * 40})}.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text, encoding="utf-8")
 
@@ -51,10 +55,33 @@ class TimingProof(unittest.TestCase):
             self.assertEqual(first, proof.digest(root, ["games/g", "src/music"]))
             (root / "games/g/src/a.cpp").write_bytes(b"int a;\r\n")
             self.assertEqual(first, proof.digest(root, ["games/g", "src/music"]), "CRLF reads as LF")
-            for name in ("src/music/b.hpp", "gui_forms.lock", "harness.lock"):
+            for name in ("src/music/b.hpp", "devkit.toml", "harness.lock"):
                 before = proof.digest(root, ["games/g", "src/music"])
                 (root / name).write_text((root / name).read_text() + "// changed\n", encoding="utf-8")
                 self.assertNotEqual(before, proof.digest(root, ["games/g", "src/music"]), name)
+            # The linked GUI.Forms moves while every committed file stays: a new digest.
+            before = proof.digest(root, ["games/g", "src/music"])
+            (root / proof.RESOLVED_RECORD).write_text(json.dumps({"revision": "b" * 40}), encoding="utf-8")
+            moved = proof.digest(root, ["games/g", "src/music"])
+            self.assertNotEqual(before, moved, "the linked revision")
+            # Other fields of the record (the tag, the assets) are not the compiled code.
+            (root / proof.RESOLVED_RECORD).write_text(json.dumps({"revision": "b" * 40, "tag": "x"}),
+                                                       encoding="utf-8")
+            self.assertEqual(moved, proof.digest(root, ["games/g", "src/music"]))
+
+    def test_an_unknown_linked_revision_has_no_digest(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            tree(root)
+            for record in (None, json.dumps({"revision": "a" * 12}), json.dumps({"tag": "build-x"}), "[]"):
+                with self.subTest(record=record):
+                    path = root / proof.RESOLVED_RECORD
+                    if record is None:
+                        path.unlink()
+                    else:
+                        path.write_text(record, encoding="utf-8")
+                    with self.assertRaises(SystemExit):
+                        proof.digest(root, ["games/g", "src/music"])
 
     def test_gate_runs_unproven_code_and_skips_proven_code(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

@@ -11,7 +11,7 @@ from package_common import (LEGACY_LINUX_PACKAGE, LINUX_PACKAGE, MAINTAINER, ROO
 
 # A shipped program is one module with no native library dependency beyond the system's own
 # (owner, 2026-11-15): libc++, libc++abi and LLVM's libunwind are linked statically
-# (gui_forms/cmake/llvm.cmake, GUI.Forms claude/cp33-libcxx-static 39d2ea6b0), and GUI.Forms
+# (the devkit harness's harness/cmake/llvm.cmake, as GUI.Forms' own toolchain), and GUI.Forms
 # is linked into the executable (GUI.Forms claude/one-module). The package refuses a binary
 # that names any of these, or any library ldd resolves outside the system's library folders.
 REFUSED_LIBRARY = re.compile(r"(?<![\w+.-])(lib(?:c\+\+abi|c\+\+|unwind)\.so\.\d+|libgui_forms_\S*?\.so(?:\.\d+)*)(?![\w+.-])")
@@ -72,9 +72,9 @@ def main():
     parser.add_argument("--source-revision", help="source commit recorded in package-manifest.json")
     parser.add_argument("--output", type=Path, default=Path("dist"))
     parser.add_argument("--target", choices=sorted(TARGETS), help="the target the build was for (default: this machine)")
-    # The in-house build reads the program's libraries and their packages from the target's
-    # sysroot (tools/build_in_house.py), so a package can be made on a host of another
-    # architecture; ldd and dpkg-shlibdeps, which know only this machine, are then not run.
+    # A package made on a host of another architecture names the program's libraries and
+    # their packages here, read from the target's sysroot; ldd and dpkg-shlibdeps, which
+    # know only this machine, are then not run.
     parser.add_argument("--depends", help="the package's Depends, already worked out for the target")
     args = parser.parse_args()
     output = args.output.resolve()

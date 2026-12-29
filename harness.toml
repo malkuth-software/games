@@ -1,0 +1,101 @@
+# PlaySuite's project file (the devkit harness's harness/project.py reads it;
+# CI sets HARNESS_PROJECT to it and HARNESS_WORKSPACE to the checkout).
+#
+# PlaySuite is the repository malkuth-software/games; its internal names stay
+# "games" (the executable, the CMake project, the save folders), so the harness
+# names follow them. It links the prebuilt GUI.Forms SDK devkit.toml resolves
+# to (.sdk/gui-forms-sdk) and compiles none of GUI.Forms. The checkout is the
+# workspace root: .devkit/, .sdk/, .build/, .ccache/, .ci/ and .toolchain/ sit
+# inside it, ignored by .gitignore. Changing a value starts a new history;
+# change one deliberately.
+
+schema = 1
+
+[project]
+name = "games"
+repository = "malkuth-software/games"
+source_dir = "."
+# .build/native-<platform>/games
+build_name = "games"
+# GAMES_LLVM_RUNTIME (macOS and Linux: harness/cmake/llvm.cmake), GAMES_PLATFORM, ...
+# PlaySuite's own variables (GAMES_STATE_DIR, GAMES_RELEASE_VERSION, ...) use none of these.
+env_prefix = "GAMES"
+
+[ci]
+# games-validated-, games-inputs-, games-tree-, games-sanitize-ccache-linux-x64.
+artifact_prefix = "games-"
+# The release gate: builds and packages every host, and publishes from a green
+# main. Its matrix job is named "application (<runner>, <platform>, <shell>)".
+native_workflow = ".github/workflows/applications.yml"
+native_job = "application"
+
+[toolchain]
+# The Windows toolchain GUI.Forms publishes and builds its SDK with.
+repository = "malkuth-software/gui_forms"
+asset_prefix = "gui-forms-toolchain-"
+
+[tests]
+# tests/X.cpp builds X_tests and names the test X; no prefixes apply.
+name_prefixes = []
+
+# install_linux_ci_packages.sh <profile>.
+# core: the portable game core (GAMES_BUILD_APPLICATION=OFF) and its tests.
+[linux_packages.core]
+packages = ["cmake", "ninja-build", "ccache"]
+
+# consumer: the application against the prebuilt SDK (its X11 host's headers)
+# and its tests under a virtual display on Ubuntu 24.04. It repeats core's
+# packages because a profile may extend only one that extends none.
+[linux_packages.consumer]
+packages = [
+    "cmake", "ninja-build", "ccache", "pkg-config",
+    "libx11-dev", "libxext-dev", "libxrandr-dev", "libxcursor-dev", "libxfixes-dev", "libxi-dev",
+    "libatk1.0-dev", "libatk-bridge2.0-dev", "libasound2t64",
+    "xvfb", "xauth",
+]
+
+# programs: the .deb and the relocatable archive beside the application.
+[linux_packages.programs]
+extends = "consumer"
+packages = ["patchelf", "dpkg-dev"]
+
+# assets: preparing and verifying the compact runtime resources.
+[linux_packages.assets]
+packages = ["ffmpeg", "python3-pil"]
+
+[state_machines]
+first_party_dirs = ["src", "tests", "games", "shared", "new-games"]
+vocabulary_headers = []
+# Owning areas by path prefix, most specific first.
+areas = [
+    ["games/", "games"],
+    ["shared/", "engines"],
+    ["new-games/", "kit"],
+    ["src/", "shell"],
+    ["tests/", "tests"],
+]
+full_tree_triggers = ["harness.lock", "devkit.toml"]
+
+[build]
+configure_variables = []
+
+[cache_manifest]
+profile = "PlaySuite application Release against the prebuilt GUI.Forms SDK"
+
+[cache_manifest.native_options]
+build_type = "Release"
+cxx_standard = 20
+
+# The devkit's bootstrap (sh bootstrap.sh --workspace DIR --project-file
+# DIR/harness.toml): the Windows toolchain, then the smoke build:
+# tools/harness_smoke.py configures the portable game core with the harness
+# toolchain, builds one test and runs it. {python} is the interpreter running
+# the bootstrap.
+[bootstrap]
+restore = ["toolchain"]
+notes_repository = "malkuth-software/notes"
+notes_branch = "games"
+projects_repository = "malkuth-software/projects"
+smoke = ["{python}", "tools/harness_smoke.py"]
+# The smoke build is the portable core (cmake, ninja, ccache, clang-23), nothing of the application.
+linux_packages = "core"

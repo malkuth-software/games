@@ -70,11 +70,11 @@ These choices need inspection in the actual shared renderer before release. They
 
 The adapter uses nine fixed records shared by pending and completed work. Its exact pending-source buffers occupy 144 KiB, plus one reused 16 KiB normalization workspace, of application-owned storage, separate from the provider's lifetime ledger. It does not allocate coverage copies or maintain a second mask cache. Callers retain returned leases throughout frame composition and publish only complete frames. Four Pegs, Atom Probe, Switchbox and Eggy now use this broker through `GameText`.
 
-The independent consumer test currently targets the reviewed Stage 2 toolkit source revision `7b260cfb9f3267392e1470b0fcf4cd2497437819`. Fetch the toolkit's pinned text dependencies before configuring:
+The independent consumer test links the prebuilt GUI.Forms SDK `devkit.toml` resolves to (`cmake/GuiFormsSdk.cmake`; docs/BUILDING.md says how to resolve and fetch it) and reads the SDK's fonts (`GUIForms_FONT_DIR`):
 
 ```sh
 cmake -S tests/portable_text -B build/text-requests -G Ninja \
-  -DCMAKE_BUILD_TYPE=Release -DGAMES_TEXT_SOURCE_DIR=<GUIForms-source-root>
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$PWD/.devkit/harness/harness/cmake/llvm.cmake
 cmake --build build/text-requests --target text_request_tests text_native_consumer_tests --parallel 2
 ctest --test-dir build/text-requests --output-on-failure --timeout 30
 ```

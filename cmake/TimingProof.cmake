@@ -9,7 +9,8 @@
 #                     [PROPERTIES <ctest property> <value>...])
 #
 # UNIT holds the proof and is an input itself; INPUTS name the other folders and files the
-# measured code compiles from. gui_forms.lock and harness.lock are always inputs.
+# measured code compiles from. devkit.toml, harness.lock and the GUI.Forms commit the build
+# linked (.ci/gui_forms-resolved.json) are always inputs.
 if(COMMAND games_timing_test)
   return()
 endif()

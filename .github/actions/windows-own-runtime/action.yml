@@ -1,37 +1,28 @@
-# The Windows own runtime a PlaySuite build links, in the devkit's form
-# (gui_forms_devkit .github/actions/windows-own-runtime): GUI.Forms ships
-# Windows on x86_64-pc-windows-msvc with STXlib's runtime (owner, 2026-11-24;
-# no MinGW runtime, Visual C++ tools or Windows SDK) and on
-# aarch64-pc-windows-msvc (input `arch` arm64; owner, 2026-12-05). The
-# pinned LLVM archive gives only the compiler; without this, its clang
-# targets windows-msvc and finds the runner's Visual Studio STL and Windows
-# SDK.
-#
-# GUI.Forms' own_runtime.py, from a sparse checkout of the pinned revision
-# (gui_forms.lock, unless `revision` names another), builds static libc++
-# 23.1.7 and STXlib's C and Windows runtime from the STXlib commit GUI.Forms'
-# stx pin names, into .ci/own-runtime. The build is kept in an Actions cache
-# under the key own_runtime.py itself computes (`key`: the STXlib commit, the
-# LLVM source, the architecture and the recipe files), and own_runtime.py
-# reuses a restored build whose stamp matches. Use it after the harness's
-# windows-tools action.
+# The Windows own runtime PlaySuite links (GUI.Forms ships Windows on
+# x86_64-pc-windows-msvc with STXlib's runtime; owner, 2026-11-24; and on
+# aarch64-pc-windows-msvc, input `arch` arm64), at the resolved GUI.Forms
+# revision, as the devkit's own .github/actions/windows-own-runtime does it.
+# No MinGW runtime, Visual C++ tools or Windows SDK. resolve_gui_forms.py
+# fetch has already extracted the build's gui-forms-runtime-<platform> asset
+# (.ci/own-runtime) when it publishes one; GUI.Forms' own_runtime.py, from a
+# sparse checkout at the same revision, reuses it when its stamp matches and
+# otherwise builds static libc++ 23.1.7 and STXlib's C and Windows runtime
+# from the STXlib commit GUI.Forms' stx pin names (the fallback), then sets
+# the three variables its toolchain reads.
 #
 # Output `toolchain`: GUI.Forms' cmake/llvm-windows-msvc.cmake at that
 # revision, the CMAKE_TOOLCHAIN_FILE a consumer builds with on Windows.
 # Output `cmake-options`: the -D settings that toolchain needs beside it,
 # GUI_FORMS_MSVC_RUNTIME=OWN and the three locations, as GUI.Forms' own
-# configure passes them (tools/toolkit_configure.py toolchain). The toolchain
-# reads them as cache settings, not from the environment, and without OWN it
-# takes its Microsoft mode while linking the own runtime's libc++: every
-# executable then fails on duplicate std::exception and std::bad_alloc
-# symbols. Both together are also set as WINDOWS_TOOLCHAIN_OPTIONS for every
-# later step, which is what the workflows' configure lines read.
+# configure passes them (tools/toolkit_configure.py toolchain). Without OWN
+# the toolchain takes its Microsoft mode while linking the own runtime's
+# libc++, and every executable fails on duplicate std::exception symbols.
 name: windows own runtime
 description: Restore or build GUI.Forms' Windows own runtime and name its toolchain file
 inputs:
   revision:
-    description: the GUI.Forms commit whose tools build the runtime (empty for gui_forms.lock's)
-    default: ''
+    description: the resolved GUI.Forms commit (.ci/gui_forms-resolved.json)
+    required: true
   arch:
     description: the Windows target, x64 or arm64 (own_runtime.py reads it as HARNESS_WINDOWS_ARCH)
     default: x64
@@ -45,79 +36,11 @@ outputs:
 runs:
   using: composite
   steps:
-    # Exactly one repository line and one commit line, as gui-forms-checkout reads them.
-    - name: Name the GUI.Forms revision
-      id: revision
-      shell: bash
-      env:
-        REVISION: ${{ inputs.revision }}
-      run: |
-        if [ -n "$REVISION" ]; then
-          echo "commit=$REVISION" >> "$GITHUB_OUTPUT"
-          exit 0
-        fi
-        commits=$(sed -n 's/^commit[[:space:]]*=[[:space:]]*"\([0-9a-f]\{40\}\)".*$/\1/p' gui_forms.lock)
-        if [ -z "$commits" ] || [ "$(printf '%s\n' "$commits" | wc -l)" -ne 1 ]; then
-          echo "::error::gui_forms.lock needs exactly one line commit = \"<40 lowercase hexadecimal characters>\""
-          exit 1
-        fi
-        echo "commit=$commits" >> "$GITHUB_OUTPUT"
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+    # GUI.Forms' tools at the resolved revision (.ci/gui_forms-tools) and the
+    # template_harness its harness.lock pins beside them (.ci/template_harness).
+    - uses: ./.github/actions/gui-forms-tools
       with:
-        repository: malkuth-software/gui_forms
-        ref: ${{ steps.revision.outputs.commit }}
-        path: .ci/gui_forms-tools
-        persist-credentials: false
-        sparse-checkout: |
-          tools
-          cmake
-          stx.lock
-          harness.lock
-        sparse-checkout-cone-mode: false
-    # GUI.Forms' tools find template_harness beside their checkout
-    # (tools/harness_link.py: <checkout>/../template_harness, here
-    # .ci/template_harness) at the commit its harness.lock pins, as GUI.Forms'
-    # own .github/actions/harness-checkout lays it out; own_runtime.py
-    # evidence --dlls imports ci_build, which needs it.
-    - name: Read GUI.Forms' harness.lock
-      id: harness-lock
-      shell: bash
-      run: |
-        lock=.ci/gui_forms-tools/harness.lock
-        if [ ! -f "$lock" ]; then
-          echo "GUI.Forms at ${{ steps.revision.outputs.commit }} has no harness.lock; its tools run without template_harness"
-          exit 0
-        fi
-        repositories=$(sed -n 's/^repository[[:space:]]*=[[:space:]]*"\([A-Za-z0-9_.-]*\/[A-Za-z0-9_.-]*\)".*$/\1/p' "$lock")
-        commits=$(sed -n 's/^commit[[:space:]]*=[[:space:]]*"\([0-9a-f]\{40\}\)".*$/\1/p' "$lock")
-        if [ -z "$repositories" ] || [ "$(printf '%s\n' "$repositories" | wc -l)" -ne 1 ]; then
-          echo "::error::$lock needs exactly one line repository = \"owner/name\""; exit 1
-        fi
-        if [ -z "$commits" ] || [ "$(printf '%s\n' "$commits" | wc -l)" -ne 1 ]; then
-          echo "::error::$lock needs exactly one line commit = \"<40 lowercase hexadecimal characters>\""; exit 1
-        fi
-        echo "repository=$repositories" >> "$GITHUB_OUTPUT"
-        echo "commit=$commits" >> "$GITHUB_OUTPUT"
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      if: steps.harness-lock.outputs.commit != ''
-      with:
-        repository: ${{ steps.harness-lock.outputs.repository }}
-        ref: ${{ steps.harness-lock.outputs.commit }}
-        path: .ci/template_harness
-        persist-credentials: false
-    # The key of the stamp a build would write: a move of GUI.Forms or stx that
-    # keeps the STXlib commit and the recipe reuses the cached runtime.
-    - name: Key the own runtime
-      id: key
-      shell: bash
-      env:
-        HARNESS_WINDOWS_ARCH: ${{ inputs.arch }}
-      run: python -B .ci/gui_forms-tools/tools/own_runtime.py key --github-output
-    - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-      id: restore
-      with:
-        path: .ci/own-runtime
-        key: games-own-runtime-v2-${{ inputs.arch }}-${{ steps.key.outputs.key }}
+        revision: ${{ inputs.revision }}
     - name: Restore or build the own runtime
       id: runtime
       shell: bash
@@ -128,11 +51,6 @@ runs:
         python -B .ci/gui_forms-tools/tools/own_runtime.py build --out .ci/own-runtime --jobs 4 --github-env
         toolchain="$(cd "$GITHUB_WORKSPACE" && { pwd -W 2>/dev/null || pwd; })/.ci/gui_forms-tools/cmake/llvm-windows-msvc.cmake"
         echo "toolchain=$toolchain" >> "$GITHUB_OUTPUT"
-    - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-      if: steps.restore.outputs.cache-hit != 'true'
-      with:
-        path: .ci/own-runtime
-        key: ${{ steps.restore.outputs.cache-primary-key }}
     # own_runtime.py's settings reach $GITHUB_ENV, so this later step reads them.
     # GUI.Forms' own configure line for this host (tools/toolkit_configure.py
     # toolchain: OWN, the Windows target, the three locations and, in CI, a link
@@ -141,14 +59,12 @@ runs:
     - name: Name the own runtime's configure options
       id: options
       shell: bash
-      env:
-        TOOLCHAIN: ${{ steps.runtime.outputs.toolchain }}
       run: |
         options=""
         for option in $(python -B .ci/gui_forms-tools/tools/toolkit_configure.py toolchain); do
           case "$option" in -DCMAKE_TOOLCHAIN_FILE=*) ;; *) options="$options $option" ;; esac
         done
         options="${options# }"
+        test -n "$options"
         echo "cmake-options=$options" >> "$GITHUB_OUTPUT"
-        echo "WINDOWS_TOOLCHAIN_OPTIONS=-DCMAKE_TOOLCHAIN_FILE=$TOOLCHAIN $options" >> "$GITHUB_ENV"
-        echo "WINDOWS_TOOLCHAIN_OPTIONS=-DCMAKE_TOOLCHAIN_FILE=$TOOLCHAIN $options"
+        echo "cmake-options=$options"

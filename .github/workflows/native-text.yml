@@ -49,114 +49,29 @@ jobs:
         shell: ${{ matrix.shell }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # The pinned template_harness (harness.lock) at ./template_harness.
-      - uses: ./.github/actions/harness-checkout
-      # GUI.Forms lives in its own repository, at gui_forms/; gui_forms.lock pins it.
-      - uses: ./.github/actions/gui-forms-checkout
-      # Python 3.12 on every runner, as gui_forms_devkit's devkit-setup action: the harness's
-      # tools need 3.11 or later (tomllib).
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      # The devkit harness, the pinned LLVM 23.1.7, the Ubuntu packages of harness.toml's
+      # consumer profile and the ccache settings (suite-setup); then devkit.toml's pin
+      # resolved to one green GUI.Forms build, its prebuilt SDK and runtime and the
+      # toolchain (gui-forms-sdk: GAMES_TOOLCHAIN_OPTIONS; macOS cross-built on the
+      # Linux build host, owner ruling 2026-12-23). Nothing of GUI.Forms is compiled.
+      - uses: ./.github/actions/suite-setup
+        id: setup
         with:
-          python-version: '3.12'
-      # The Windows tools the harness pins (harness/windows_toolchain.json: LLVM
-      # 23.1.7's, CMake's, Ninja's and ccache's own release archives), checked by
-      # sha256 and put on PATH; the steps run on the runner's Git Bash.
-      - name: Restore the pinned Windows tools
-        if: runner.os == 'Windows'
-        uses: ./template_harness/.github/actions/windows-tools
-      - name: Select Windows compiler
-        if: runner.os == 'Windows'
-        run: |
-          echo "CC=clang" >> "$GITHUB_ENV"
-          echo "CXX=clang++" >> "$GITHUB_ENV"
-      # GUI.Forms' LLVM 23 contract, as in the application workflow.
-      # Windows compiles on STXlib's own runtime, not the runner's Visual C++
-      # STL and Windows SDK (.github/actions/windows-own-runtime).
-      - name: Build the own Windows runtime
-        if: runner.os == 'Windows'
-        uses: ./.github/actions/windows-own-runtime
-      # The pinned LLVM (harness/linux_llvm.py), trimmed to what builds read, from
-      # actions/cache keyed on the archive's sha256 and the trim recipe: a job
-      # downloads the 1.2 GB archive only on a miss, and install reuses a hit
-      # only when its tree digest checks.
-      - name: Key the pinned LLVM cache
-        id: linux-llvm-key
-        if: runner.os == 'Linux'
-        run: |
-          echo "HARNESS_TOOLCHAIN_CACHE=$RUNNER_TEMP/linux-llvm" >> "$GITHUB_ENV"
-          python3 template_harness/harness/linux_llvm.py cache-key --cache "$RUNNER_TEMP/linux-llvm" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        id: linux-llvm
-        if: runner.os == 'Linux'
-        with:
-          path: ${{ steps.linux-llvm-key.outputs.path }}
-          key: ${{ steps.linux-llvm-key.outputs.key }}
-      # The same GUI.Forms compiler cache (and on macOS its runtime) as the
-      # application build, under the same layout, plus this check's own objects.
-      - name: Install Linux tools
-        if: runner.os == 'Linux'
-        # Current GUI.Forms needs the LLVM 23 series (Ubuntu's compilers reject it).
-        run: |
-          sh template_harness/harness/install_linux_ci_packages.sh core "$RUNNER_TEMP/apt-archives"
-          # GUI.Forms builds against LLVM's libc++ 23 and libc++abi on Linux (cp33; owner, 2026-11-15):
-          # gui_forms/cmake/llvm.cmake passes -stdlib=libc++. The harness script has just installed
-          # LLVM's release archive of the pinned release (harness/linux_llvm.py), which has them and lld.
-          echo "CC=clang" >> "$GITHUB_ENV"
-          echo "CXX=clang++" >> "$GITHUB_ENV"
-      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: (runner.os == 'Linux') && steps.linux-llvm-key.outputs.key != '' && steps.linux-llvm.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
-        with:
-          path: ${{ steps.linux-llvm-key.outputs.path }}
-          key: ${{ steps.linux-llvm-key.outputs.key }}
-      # GUI.Forms links the harness's static LLVM 23.1.7 runtime on Linux (one
-      # module, GUI.Forms 2026-11-15; gui_forms/cmake/llvm.cmake refuses a
-      # build without GUI_FORMS_LLVM_RUNTIME): restore it, or build it with the
-      # packages' clang 23 as GUI.Forms' own CI does.
-      - name: Select the Linux LLVM runtime
-        id: linux-runtime
-        if: runner.os == 'Linux'
-        run: |
-          directory="$(python3 template_harness/harness/linux_runtime_manifest.py --directory-name)"
-          echo "GUI_FORMS_LLVM_RUNTIME=$PWD/.build/toolchain/$directory" >> "$GITHUB_ENV"
-          echo "directory=$directory" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: runner.os == 'Linux'
-        with:
-          path: .build/toolchain/${{ steps.linux-runtime.outputs.directory }}
-          key: linux-llvm-runtime-v1-${{ steps.linux-runtime.outputs.directory }}-${{ hashFiles('template_harness/harness/build_linux_runtimes.py', 'template_harness/harness/linux_runtime_manifest.py') }}
-      - name: Build the static Linux LLVM runtime
-        if: runner.os == 'Linux'
-        run: |
-          if [ ! -f "$GUI_FORMS_LLVM_RUNTIME/runtime-manifest.json" ]; then
-            python3 template_harness/harness/build_linux_runtimes.py --work "$RUNNER_TEMP/llvm-runtimes" --prefix "$GUI_FORMS_LLVM_RUNTIME" --jobs 4
-          fi
-          python3 template_harness/harness/linux_runtime_manifest.py "$GUI_FORMS_LLVM_RUNTIME"
-      - name: Restore GUI.Forms compiler cache and runtime
-        shell: bash
+          linux-profile: consumer
+      - uses: ./.github/actions/gui-forms-sdk
+        id: gui-forms
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          platform="${{ matrix.platform }}"
-          python3 tools/restore_toolkit_cache.py "$platform" || python tools/restore_toolkit_cache.py "$platform"
+        with:
+          platform: ${{ matrix.platform }}
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: objects
         with:
           path: .ccache
-          key: text-objects-v1-${{ matrix.platform }}-${{ hashFiles('src/text_requests.*', 'src/game_text.*', 'src/bar_music.*', 'games/**', 'shared/**', 'tests/portable_text/**') }}
-          restore-keys: text-objects-v1-${{ matrix.platform }}-
-      - name: Configure compiler cache
-        run: |
-          cache_base="$PWD"
-          if [ "$RUNNER_OS" = Windows ]; then
-            # As Windows programs read it (D:/a/x), not as Git Bash spells it (/d/a/x).
-            cache_base="$(pwd -W)"
-          fi
-          cache_dir="$cache_base/.ccache"
-          echo "CCACHE_DIR=$cache_dir" >> "$GITHUB_ENV"
-          echo "CCACHE_BASEDIR=$cache_base" >> "$GITHUB_ENV"
-          echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"
-          CCACHE_DIR="$cache_dir" ccache --max-size=900M
-          CCACHE_DIR="$cache_dir" ccache --zero-stats
+          key: text-objects-v2-${{ matrix.platform }}-${{ steps.setup.outputs.identity }}-${{ steps.gui-forms.outputs.short }}-${{ hashFiles('src/text_requests.*', 'src/game_text.*', 'src/bar_music.*', 'games/**', 'shared/**', 'tests/portable_text/**') }}
+          restore-keys: |
+            text-objects-v2-${{ matrix.platform }}-${{ steps.setup.outputs.identity }}-${{ steps.gui-forms.outputs.short }}-
+            text-objects-v2-${{ matrix.platform }}-${{ steps.setup.outputs.identity }}-
       # Pinned dependency sources fetched by the configure are kept;
       # a changed pin repopulates only that dependency.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -164,36 +79,16 @@ jobs:
           path: |
             .build/fetch/*-src
             .build/fetch/*-subbuild
-            # GUI.Forms' own pins (gui_forms_stx at stx.lock's commit, ...) move with
-            # gui_forms.lock; a restored older checkout lacks the new commit, and
-            # FETCHCONTENT_UPDATES_DISCONNECTED refuses to fetch it.
-            !.build/fetch/gui_forms_*-src
-            !.build/fetch/gui_forms_*-subbuild
-          key: fetch-v2-${{ matrix.platform }}-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'tests/portable_*/CMakeLists.txt', 'gui_forms/cmake/Audio.cmake') }}
-          restore-keys: fetch-v2-${{ matrix.platform }}-
-      # macOS on the Linux build host (owner ruling, 2026-12-23: the build host
-      # builds every macOS target, GitHub's Macs only run what it built): the
-      # Linux x64 build-time tools (built with the Linux runtime above), STXlib
-      # at the commit stx pins, the gf1 ld64.lld for linux-x64 (it fails while
-      # unpublished: nothing links with a stock ld64.lld) and STXlib's
-      # declaration-built runtimes (gui_forms .github/actions/macos-cross), then
-      # the options of STXlib's cmake/macos-from-linux.cmake for the configure.
-      - name: Prepare the macOS cross build
-        if: matrix.platform == 'macos-arm64'
-        uses: ./gui_forms/.github/actions/macos-cross
-      - name: Name the macOS cross options
-        if: matrix.platform == 'macos-arm64'
-        shell: bash
-        run: |
-          options="$(python3 gui_forms/tools/toolkit_configure.py toolchain) -DGUI_FORMS_HOST_TOOLS_DIR=$GUI_FORMS_HOST_TOOLS_DIR"
-          echo "MACOS_CROSS_OPTIONS=$options" >> "$GITHUB_ENV"
+          key: fetch-v3-${{ matrix.platform }}-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'tests/portable_*/CMakeLists.txt') }}
+          restore-keys: fetch-v3-${{ matrix.platform }}-
       - name: Configure public-API text consumer
-        run: >-
-          cmake -S tests/portable_text -B .build/native/text -G Ninja
-          -DCMAKE_BUILD_TYPE=Release -DGAMES_TEST_VENDOR_FRAMES=ON -DGAMES_TEXT_SOURCE_DIR="$PWD/gui_forms"
-          ${WINDOWS_TOOLCHAIN_OPTIONS:-${MACOS_CROSS_OPTIONS:--DCMAKE_TOOLCHAIN_FILE=$PWD/gui_forms/cmake/llvm.cmake}}
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
-          -DFETCHCONTENT_BASE_DIR="$PWD/.build/fetch" -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
+        # The build guard (cmake/GuiFormsSdk.cmake) stops a configure that would compile
+        # GUI.Forms or miss the SDK.
+        run: |
+          ccache --zero-stats
+          cmake -S tests/portable_text -B .build/native/text -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DGAMES_TEST_VENDOR_FRAMES=ON $GAMES_TOOLCHAIN_OPTIONS \
+            -DFETCHCONTENT_BASE_DIR="$PWD/.build/fetch" -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
       - name: Build native masks and Games adapters
         id: compile
         run: cmake --build .build/native/text --target text_request_tests text_native_consumer_tests game_text_frame_tests vendor_game_frame_tests --parallel 4
@@ -201,7 +96,7 @@ jobs:
       # link command and link map, and every program's and DLL's imports.
       - name: Prove the Windows build read only the own runtime
         if: runner.os == 'Windows'
-        run: python gui_forms/tools/own_runtime.py evidence --build .build/native/text --dlls .build/native/text
+        run: python -B .ci/gui_forms-tools/tools/own_runtime.py evidence --build .build/native/text --dlls .build/native/text
       - name: Report compiler cache statistics
         if: always()
         run: ccache --show-stats --verbose

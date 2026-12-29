@@ -10,16 +10,23 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def toolkit_revision():
-    """The GUI.Forms commit gui_forms.lock pins, the one place the pin is written."""
-    text = (ROOT / "gui_forms.lock").read_text(encoding="utf-8")
-    match = re.search(r'^commit\s*=\s*"([^"]+)"', text, re.MULTILINE)
-    if match is None:
-        raise RuntimeError("gui_forms.lock has no commit line")
-    return match.group(1)
+# The devkit harness's record of the GUI.Forms build this workspace links
+# (resolve_gui_forms.py resolve writes it beside the SDK it fetches).
+RESOLVED_RECORD = Path(".ci") / "gui_forms-resolved.json"
 
 
-TOOLKIT_REVISION = toolkit_revision()
+def toolkit_revision(workspace=ROOT):
+    """The GUI.Forms commit whose prebuilt SDK the build linked: the resolved record's
+    revision, a full commit. devkit.toml holds only floors, so no other file names it."""
+    record_path = workspace / RESOLVED_RECORD
+    if not record_path.is_file():
+        raise RuntimeError("no " + RESOLVED_RECORD.as_posix() + " in " + str(workspace)
+                           + ": resolve GUI.Forms first (resolve_gui_forms.py resolve)")
+    record = json.loads(record_path.read_text(encoding="utf-8"))
+    revision = record.get("revision") if isinstance(record, dict) else None
+    if not isinstance(revision, str) or re.fullmatch(r"[0-9a-f]{40}", revision) is None:
+        raise RuntimeError(str(record_path) + " names no full GUI.Forms commit (revision)")
+    return revision
 
 
 def sdk_notices(prefix):
@@ -132,5 +139,5 @@ def write_manifest(bundle, system, architecture, revision=None):
             files[path.relative_to(bundle).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
     manifest = {"version": project_version(), "source_revision": source_revision(revision),
                 "system": system, "architecture": architecture,
-                "toolkit_source_revision": TOOLKIT_REVISION, "files": files}
+                "toolkit_source_revision": toolkit_revision(), "files": files}
     (bundle / "package-manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

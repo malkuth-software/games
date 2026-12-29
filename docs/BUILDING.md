@@ -1,20 +1,26 @@
 # Build the complete collection
 
-Use CMake 3.25 or later, Ninja and LLVM 23.1.7. The repository's `Build installable PlaySuite` workflow is the executable build recipe for each released platform. GUI.Forms has its own repository, `malkuth-software/gui_forms`. The workflow checks out the commit `gui_forms.lock` pins into `gui_forms/`, and the template_harness commit PlaySuite's own `harness.lock` pins at `template_harness/` (`.github/actions/harness-checkout`, with `HARNESS_PROJECT` its `projects/games.toml`). Every job takes its tools from there. On Windows, the harness's `.github/actions/windows-tools` first restores the tools its `harness/windows_toolchain.json` pins (LLVM 23.1.7's, CMake's, Ninja's and ccache's own release archives, checked by sha256), and the steps run on the runner's Git Bash. Every Windows compile then targets x86_64-pc-windows-msvc on STXlib's own runtime (`.github/actions/windows-own-runtime`, the devkit's action: GUI.Forms' `tools/own_runtime.py` from a sparse checkout of the pinned commit builds it, an Actions cache keyed by `own_runtime.py key` keeps it, and the configure takes `cmake/llvm-windows-msvc.cmake` with the options `tools/toolkit_configure.py toolchain` prints), never the runner's Visual C++ STL or Windows SDK, and `own_runtime.py evidence` proves each build read only the own runtime. On Linux, `install_linux_ci_packages.sh` installs a package profile of the project file. `compiler_identity.py` stops a job whose compiler is not LLVM 23.1.7, `check_house_style.py` is the style gate (`scripts/check-style.py` is the contributors' copy of it), and the Linux runtime tools come from the harness too. macOS is built on the Linux build host, as every macOS target is (GUI.Forms' `.github/actions/macos-cross`: the build-time tools, STXlib at the commit stx pins, the gf1 `ld64.lld` for linux-x64 and STXlib's declaration-built runtimes, configured through STXlib's `cmake/macos-from-linux.cmake` under the fixed root `/tmp/macos-nuc/src`); a Mac (`application-macos-package`) only unpacks that tree, signs and packages it, and compiles nothing. It then fetches GUI.Forms' pinned text dependencies, builds its CPU renderer (Skia, from the pinned stx) on every platform, restores GUI.Forms' compiler cache from that release, and prepares the game resources. Threads use GUI.Forms' `AtomicThreadPool` and `Worker` (the shared `GUIForms::Threading` library, which `GUIForms::Audio` and `GUIForms::Application` both carry: never also link static Core); Ogg Vorbis is decoded by stx_vorbis, GUI.Forms' only Ogg decoder; audio loads are cancelled with `gui_forms::CancellationFlag`. A new pin requires a full rebuild of every consumer.
+Use CMake 3.25 or later, Ninja and LLVM 23.1.7. The repository's `Build installable PlaySuite` workflow is the executable build recipe for each released platform. PlaySuite links the prebuilt GUI.Forms SDK and compiles none of GUI.Forms (apps inherit one tapeout), in the form of `malkuth-software/gui_forms_devkit`:
 
-Every platform follows GUI.Forms' LLVM 23 contract (`gui_forms/docs/building/reusing-ci-caches.md`): one compiler, LLVM 23.1.7, named `clang`/`clang++` (`CC`, `CXX` and, on macOS, `OBJCXX`), and `-DCMAKE_TOOLCHAIN_FILE=<workspace>/gui_forms/cmake/llvm.cmake`.
+- `devkit.toml` pins GUI.Forms by its major and two floors: `minimum` (a version) and `minimum_revision` (a GUI.Forms commit). A build takes the newest complete, green GUI.Forms build (a `build-<sha>` pre-release carrying every platform's SDK) at or above both, and links that build's SDK. GUI.Forms makes no breaking change within a major; raise a floor in the commit that first uses newer API.
+- `harness.lock` pins the devkit, whose `harness/` holds the resolver, the build guard, the toolchain file and the runtime tools. CI checks it out at `.devkit/` (`.github/actions/devkit-checkout`, with `HARNESS_PROJECT` this repository's `harness.toml`).
+- `.github/actions/gui-forms-sdk` runs the devkit harness's `resolve_gui_forms.py resolve` (the record `.ci/gui_forms-resolved.json` names the build) and `fetch` (the SDK at the fixed `.sdk/gui-forms-sdk`, and the build's C++ runtime), then `restore_local.py runtime` on Linux. `cmake/GuiFormsSdk.cmake` includes the devkit's `DevkitBuildGuard.cmake`: it puts that SDK first on the package path, compiles through ccache with the environment the SDK was built in, and stops a configure or build that would compile GUI.Forms or miss the SDK, saying why.
+
+On Windows, the devkit's `.github/actions/windows-tools` restores the tools its `harness/windows_toolchain.json` pins (LLVM 23.1.7's, CMake's, Ninja's and ccache's own release archives, checked by sha256), and the steps run on the runner's Git Bash. Every Windows compile targets x86_64-pc-windows-msvc on STXlib's own runtime at the resolved GUI.Forms commit (`.github/actions/windows-own-runtime`: GUI.Forms' `tools/own_runtime.py` from a sparse checkout of that commit reuses the build's runtime asset or builds it, and the configure takes that commit's `cmake/llvm-windows-msvc.cmake` with the options `tools/toolkit_configure.py toolchain` prints), never the runner's Visual C++ STL or Windows SDK, and `own_runtime.py evidence` proves each build read only the own runtime. On Linux, `install_linux_ci_packages.sh` installs a package profile of `harness.toml`. `compiler_identity.py` stops a job whose compiler is not LLVM 23.1.7, and `check_house_style.py` is the style gate (`scripts/check-style.py` is the contributors' copy of it).
+
+macOS is built on the Linux build host, as every macOS target is (owner ruling, 2026-12-23): `gui-forms-sdk` fetches the macOS SDK, and the linux-x64 SDK of the same build at `.sdk/host-tools` for the build-time tools a cross build runs (`GUI_FORMS_HOST_TOOLS_DIR`); GUI.Forms' `tools/macos_cross.py prepare` at the resolved commit supplies STXlib at the commit stx pins, the gf1 `ld64.lld` for linux-x64 and STXlib's declaration-built runtimes, and the configure runs through STXlib's `cmake/macos-from-linux.cmake` under the fixed root `/tmp/macos-nuc/src`. A Mac (`application-macos-package`) only unpacks that tree, signs and packages it, and compiles nothing.
+
+Threads use GUI.Forms' `AtomicThreadPool` and `Worker` (the shared `GUIForms::Threading` library, which `GUIForms::Audio` and `GUIForms::Application` both carry: never also link static Core); Ogg Vorbis is decoded by stx_vorbis, GUI.Forms' only Ogg decoder; audio loads are cancelled with `gui_forms::CancellationFlag`.
 
 | Platform | Compiler | Minimum |
 |---|---|---|
-| macOS | Homebrew `llvm@23` | macOS 14.0, Apple silicon only |
-| Linux x64 and arm64 | LLVM's own 23.1.7 release archive (template_harness `harness/linux_llvm.py`, sha256-pinned) | Ubuntu 24.04 |
-| Windows | LLVM 23.1.7's own release archive (template_harness `windows_toolchain.json`) | Windows 10 |
+| macOS | the pinned LLVM 23.1.7 on the Linux build host, with STXlib's runtimes | macOS 14.0, Apple silicon only |
+| Linux x64 and arm64 | LLVM's own 23.1.7 release archive (the devkit harness's `harness/linux_llvm.py`, sha256-pinned) | Ubuntu 24.04 |
+| Windows | LLVM 23.1.7's own release archive (the devkit harness's `windows_toolchain.json`) | Windows 10 |
 
-On macOS the compiler is Homebrew's, but the C++ runtime is not: Homebrew's libc++ requires macOS 26. GUI.Forms builds libc++, libc++abi and libunwind from pinned LLVM 23.1.7 source for macOS 14 (`gui_forms/tools/build_macos_runtimes.py`); set `GUI_FORMS_LLVM_RUNTIME` to that folder. The toolchain file adds its headers, libraries and the 14.0 minimum, and `tools/package_macos.py --runtime "$GUI_FORMS_LLVM_RUNTIME"` ships those three libraries (about 1.6 MB) with their notices and audits the app's minimum.
+On macOS the app ships libc++, libc++abi and libunwind built for macOS 14 (`.build/toolchain/llvm-23.1.7-macos14`), and `tools/package_macos.py --runtime` copies those three libraries (about 1.6 MB) with their notices and audits the app's minimum. The workflow builds in the harness layout, `.build/native-<platform>/games`, with `CCACHE_BASEDIR` at the workspace.
 
-GUI.Forms publishes a compiler cache from each tested main build as the prerelease `build-<revision>`, for macOS arm64, Linux x64, Linux arm64 and Windows x64; the macOS archive also carries the runtime. `tools/restore_toolkit_cache.py <platform>` downloads the one for the pin, checks it against the digest recorded there and the revision in its manifest, and unpacks it; on macOS it then verifies the runtime against the local compiler and SDK and rebuilds it from source if they differ. The workflow builds in the harness layout, `.build/native-<platform>/games`, with `CCACHE_BASEDIR` at the workspace: three levels down, as GUI.Forms' own trees are, so cached toolkit objects match. A miss only compiles from source. Update the pin, the digests and the package revision in `tools/package_common.py` together.
-
-The application uses public GUI.Forms APIs for native windows, input, presentation, text masks and audio, through the components `Application`, `Audio`, `TextMasks` and `AudioLoopTransport`. CI builds them from the pinned source (`GAMES_TOOLKIT_SOURCE_DIR`); a local build finds an installed GUI.Forms instead (below). An installed GUI.Forms without those four components cannot build the application. Games does not install or export an SDK. Apple framework adaptation is confined to GUI.Forms; Games compiles its application and game adapters as C++.
+The application uses public GUI.Forms APIs for native windows, input, presentation, text masks and audio, through the components `Application`, `Audio`, `TextMasks` and `AudioLoopTransport` (Four Pegs' and Liar's Dice's bar music is built on the loop transport). An SDK without those four components cannot build the application, and the configure stops. Games does not install or export an SDK. Apple framework adaptation is confined to GUI.Forms; Games compiles its application and game adapters as C++.
 
 Prepare resources once with Python, Pillow and FFmpeg:
 
@@ -23,35 +29,28 @@ python3 tools/prepare_portable_assets.py --output build/runtime --ffmpeg ffmpeg
 python3 tools/verify_portable_assets.py --runtime build/runtime
 ```
 
-Fetch the toolkit text dependencies:
+With the devkit checked out at `.devkit/` (`python3 <devkit>/harness/harness/lock.py checkout .devkit` reads `harness.lock`), the devkit harness's `devkit_build.py` resolves, fetches, restores the runtime (on Windows the own runtime), writes the build environment to `.ci/local-build-env.*` and configures; `tools/build_in_house.py` (below) adds the resource directory and the release version and packages the result. A manual configure, after `resolve_gui_forms.py resolve --devkit devkit.toml --workspace .` and `fetch --platform <platform> --workspace .`, with absolute paths:
 
 ```sh
-sh gui_forms/third_party/fetch_text_stack.sh
-sh gui_forms/third_party/fetch_linebreak.sh
-```
-
-On Windows, the tools template_harness pins (`harness/windows_toolchain.py restore`) supply the compiler, CMake and Ninja. No Skia build is required. With absolute paths for the two resource directories:
-
-```sh
-cmake -S . -B build/app -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DGAMES_TOOLKIT_SOURCE_DIR=<absolute-gui_forms-checkout> \
+cmake -S . -B .build/native-<platform>/games -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE=$PWD/.devkit/harness/harness/cmake/llvm.cmake \
   -DGAMES_RUNTIME_ASSET_DIR=<absolute-prepared-runtime-directory>
-cmake --build build/app --parallel 2
-ctest --test-dir build/app --output-on-failure --timeout 180
+cmake --build .build/native-<platform>/games --parallel 2
+ctest --test-dir .build/native-<platform>/games -LE design --output-on-failure --timeout 180
 python3 scripts/check-style.py
 ```
 
-On Linux, also install GN, Ninja, X11/Xcursor and ATK development packages. macOS and Linux build the toolkit's pinned CPU Skia archive (`gui_forms/third_party/build_skia_cpu.sh` or `build_skia_cpu_linux.sh`, which apply the same compiler, runtime and minimum) and pass `GUI_FORMS_SKIA_PREBUILT=ON` and `GUI_FORMS_SKIA_OUT` to the complete application configure. See the workflow for the exact commands.
+On Linux, `GAMES_LLVM_RUNTIME` names the static runtime `restore_local.py runtime` verified or built, and the X11, Xcursor and ATK development packages of `harness.toml`'s `consumer` profile are installed. On Windows the toolchain file and the `-D` settings are the own runtime's (`.ci/local-build-env.*`).
 
 Packaging scripts stage into a new output directory and refuse to overwrite an existing application folder:
 
 ```sh
-python tools/package_windows.py --build build/app --toolkit <gui-forms-sdk-prefix> --runtime-dir <mingw64-bin> --installer
-python3 tools/package_macos.py --build build/app --toolkit <gui-forms-sdk-prefix> --runtime <macos-14-llvm-runtime>
-python3 tools/package_linux.py --build build/app --toolkit <gui-forms-sdk-prefix>
+python tools/package_windows.py --build <build> --toolkit .sdk/gui-forms-sdk --runtime-dir .sdk/gui-forms-sdk/bin --installer
+python3 tools/package_macos.py --build <build> --toolkit .sdk/gui-forms-sdk --runtime .build/toolchain/llvm-23.1.7-macos14
+python3 tools/package_linux.py --build <build> --toolkit .sdk/gui-forms-sdk
 ```
 
-`--toolkit` is an installed GUI.Forms SDK prefix (the lockstep prefix, or `cmake --install <build>/toolkit --prefix <dir>` after a source build): the scripts read GUI.Forms' notices from `share/licenses/GUIForms` and its fonts from `share/GUIForms/fonts`. `--source-revision <commit>` records the packaged commit in package-manifest.json; without it the scripts ask git for this checkout's HEAD.
+`--toolkit` is the GUI.Forms SDK the build linked: the scripts read GUI.Forms' notices from `share/licenses/GUIForms` and its fonts from `share/GUIForms/fonts`. package-manifest.json records the GUI.Forms commit from `.ci/gui_forms-resolved.json` (`toolkit_source_revision`; a package refuses to be made without that record) and `--source-revision <commit>`, the packaged commit; without it the scripts ask git for this checkout's HEAD.
 
 Windows installer creation requires NSIS. Linux packaging requires patchelf and Debian packaging tools; its DEB records the actual shared-library dependencies. The Windows and macOS scripts copy and validate the native dependency closure. All packages include game data, toolkit fonts, game fonts, dependency notices and a resource manifest.
 
@@ -61,25 +60,11 @@ To publish a release, push a `v<version>` tag matching `project(Games VERSION ..
 
 Sponsor: Rainstar
 
-## Local builds
+## Local and in-house builds
 
-A development machine builds against one installed GUI.Forms, the lockstep prefix every product on that machine shares; it does not need a GUI.Forms source tree. The coordinator builds it from a merged GUI.Forms main commit with `--features all` and records it in `D:/malkuth/cache/lockstep/current-<target>.json` (`prefix`, `compiler`, `ccache_dir`, `lang`). Leave `GAMES_TOOLKIT_SOURCE_DIR` empty and pass the prefix as `CMAKE_PREFIX_PATH`; CMake then runs `find_package(GUIForms COMPONENTS Application Audio TextMasks AudioLoopTransport)`, takes the fonts from the package's `GUIForms_FONT_DIR`. GUI.Forms is one module: its static archives link into each program, so no GUI.Forms library is copied beside the executables. The toolchain file is the harness copy, `template_harness/harness/cmake/llvm.cmake`. A change that needs a GUI.Forms change waits until that change is merged and a new lockstep is recorded.
+`python3 tools/build_in_house.py` builds and packages PlaySuite for this machine's platform (`--platform <platform>` names another the host builds natively): the devkit harness's `devkit_build.py` steps resolve the pin (once; `--resolve` moves to the newest green build), fetch the SDK, restore or build the runtime and write the build environment; then PlaySuite is configured with the portable assets and the release version, compiled (its own sources only) and packaged into `dist/<platform>`. The portable assets are prepared with Pillow and FFmpeg, or taken from `--assets <dir>`, a set prepared on any host. A Windows installer needs `makensis` 3.10, a Debian package `dpkg-deb`. macOS from the Linux build host is CI's route (`.github/actions/gui-forms-sdk`).
 
-On Windows, with the record's compiler directory (the restored LLVM's `bin`) first on `PATH`, `CCACHE_DIR` set to the record's `ccache_dir`, `CCACHE_BASEDIR` at the checkout, `CCACHE_COMPILERCHECK=content` and `LANG=en_US.UTF-8`:
-
-```sh
-cmake -S . -B .build/native-windows-x64/games -G Ninja -DCMAKE_BUILD_TYPE=Release   -DCMAKE_TOOLCHAIN_FILE=$PWD/template_harness/harness/cmake/llvm.cmake   -DCMAKE_PREFIX_PATH=<record prefix>   -DGAMES_RUNTIME_ASSET_DIR=<absolute-prepared-runtime-directory>   -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-cmake --build .build/native-windows-x64/games
-ctest --test-dir .build/native-windows-x64/games -LE design --output-on-failure
-```
-
-Reconfigure into a new build folder when moving between a source-built and an installed GUI.Forms; the old folder's cache keeps the other's settings.
-
-## In-house builds
-
-`python3 tools/build_in_house.py` builds and packages PlaySuite for every target in turn, and `--target <target>` for one; a target that fails is named and the others go on, and the command then fails. It takes the GUI.Forms SDK for `gui_forms.lock` from the build host's tapeouts and, when it is missing, builds it first, which compiles only what changed since the kept build (template_harness `docs/tapeout-setup.md` sets the host up). The application's own build fails if a GUI.Forms, stx or STXlib source was compiled. The packages go to `dist/<target>`, with `tapeout.json` naming what they were made from. Targets are `linux-x64`, `linux-arm64`, `macos-arm64` and `windows-x64`. For macOS the output is one `*.macos-input.tar.gz` for each application, not yet signed: template_harness's `harness/macos_release.py send` puts it on the draft release, and the workflow `macos-package.yml` signs it and makes the packages with Apple's tools. The portable assets are prepared with Pillow and FFmpeg, or taken from `--assets <dir>`, a set prepared on any host. A Windows installer needs `makensis` 3.10, a Debian package `dpkg-deb`.
-
-It needs a template_harness checkout that has `harness/tapeout_app.py` (in or beside this checkout, or named by `HARNESS_TAPEOUT_TOOLS`) and this host's tapeout configuration; template_harness's `docs/adopting.md`, "One tapeout for every application", describes both. GitHub's workers use their own workflows.
+A change that needs new GUI.Forms API raises `devkit.toml`'s floor to the GUI.Forms commit that has it, once a green build of it is published; until then nothing resolves to it. Reconfigure into a new build folder after moving to another resolved build only when the configure says so; the build guard checks the SDK on every configure and build.
 
 ## Test reuse in CI
 

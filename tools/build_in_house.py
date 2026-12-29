@@ -1,22 +1,30 @@
-"""Build and package PlaySuite over the GUI.Forms tapeout its pin names.
+"""Build and package PlaySuite on this machine against the prebuilt GUI.Forms SDK.
 
-    python3 tools/build_in_house.py                     every target in turn
-    python3 tools/build_in_house.py --target linux-x64  one target
+    python3 tools/build_in_house.py [--platform P] [--resolve] [--jobs N]
+                                    [--assets DIR] [--ffmpeg PATH]
 
-The in-house build: it links the GUI.Forms SDK that template_harness's
-harness/tapeout.py keeps for the commit gui_forms.lock pins,
-compiles PlaySuite's own sources alone, and packages them with this
-repository's packager into dist/<target>. It builds that tapeout first
-when it is missing, and fails when a toolkit source was compiled in its own
-build. GitHub's workers build with their own
-workflows instead. template_harness is found through
-HARNESS_TAPEOUT_TOOLS (its harness/ folder), else in or beside this checkout.
+The in-house build, in the devkit's form: the devkit harness (harness.lock,
+checked out at .devkit/, or GUI_FORMS_DEVKIT_HARNESS_ROOT naming a
+gui_forms_devkit's harness/) resolves devkit.toml's GUI.Forms pin to one green
+build, unpacks that build's SDK at .sdk/gui-forms-sdk and restores or builds
+the C++ runtime it links (on Windows STXlib's own runtime), exactly as its
+harness/harness/devkit_build.py does for any devkit app. This then configures
+PlaySuite with the verified portable assets and the release version, compiles
+PlaySuite's own sources alone (the build guard in CMakeLists.txt stops a build
+that would compile GUI.Forms) and packages them with this repository's
+packager into dist/<platform>.
+
+P is this machine's platform unless given (windows-x64, windows-arm64,
+linux-x64, linux-arm64, macos-arm64); the SDK is the one the record at
+.ci/gui_forms-resolved.json names, resolved again with --resolve. macOS from
+the Linux build host is CI's route (.github/actions/gui-forms-sdk).
 """
 from __future__ import annotations
 
 import argparse
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -24,65 +32,113 @@ ROOT: Path = Path(__file__).resolve().parents[1]
 
 
 def harness_folder() -> Path:
-    candidates: list[Path] = [ROOT / 'template_harness/harness', ROOT.parent / 'template_harness/harness']
-    if os.environ.get('HARNESS_TAPEOUT_TOOLS'):
-        candidates.insert(0, Path(os.environ['HARNESS_TAPEOUT_TOOLS']))
+    """The devkit harness's tool directory (harness/harness), which holds devkit_build.py."""
+    candidates: list[Path] = [ROOT / '.devkit/harness/harness', ROOT.parent / 'gui_forms_devkit/harness/harness']
+    if os.environ.get('GUI_FORMS_DEVKIT_HARNESS_ROOT'):
+        candidates.insert(0, Path(os.environ['GUI_FORMS_DEVKIT_HARNESS_ROOT']) / 'harness')
     folder: Path
     for folder in candidates:
-        if (folder / 'tapeout_app.py').is_file():
+        if (folder / 'devkit_build.py').is_file():
             return folder
-    raise SystemExit('No template_harness with harness/tapeout_app.py: set HARNESS_TAPEOUT_TOOLS to its harness folder')
+    raise SystemExit('No devkit harness with harness/devkit_build.py: check gui_forms_devkit out at .devkit/ at the '
+                     'commit harness.lock pins, or set GUI_FORMS_DEVKIT_HARNESS_ROOT to its harness/ folder')
 
 
-sys.path.insert(0, str(harness_folder()))
-import tapeout_app  # noqa: E402
-from tapeout_app import App, Built  # noqa: E402
+HARNESS: Path = harness_folder()
+sys.path.insert(0, str(HARNESS))
+sys.path.insert(0, str(ROOT / 'tools'))
+import devkit_build  # noqa: E402
 from publication_version import baseline  # noqa: E402
 
+MACOS_RUNTIME: Path = ROOT / '.build/toolchain/llvm-23.1.7-macos14'
 
-def assets_of(built: Built) -> Path:
+
+def assets_of(arguments: argparse.Namespace) -> Path:
     """The verified portable assets: --assets, else prepared here with Pillow and FFmpeg.
 
     They do not depend on the target or the host, so one host's set serves the others."""
-    given: Path | None = built.arguments.assets
+    given: Path | None = arguments.assets
     folder: Path = given.resolve() if given is not None else ROOT / '.build/in-house/assets'
     commands: list[list[str]] = [[sys.executable, '-B', 'tools/verify_portable_assets.py', '--runtime', str(folder)]]
     if given is None:
         commands.insert(0, [sys.executable, '-B', 'tools/prepare_portable_assets.py', '--output', str(folder),
-                            '--ffmpeg', built.arguments.ffmpeg])
+                            '--ffmpeg', arguments.ffmpeg])
     command: list[str]
     for command in commands:
         subprocess.run(command, cwd=ROOT, check=True)
     return folder
 
 
-def options(built: Built) -> list[str]:
-    return ['-DGAMES_RUNTIME_ASSET_DIR=' + assets_of(built).as_posix(),
-            '-DGAMES_RELEASE_VERSION=' + built.version,
-            '-DGAMES_TOOLKIT_SOURCE_DIR=']
+def package_command(platform: str, build: Path, output: Path, revision: str) -> list[str]:
+    """This repository's packager for the platform, over the build and the fetched SDK."""
+    system: str = platform.split('-', 1)[0]
+    sdk: Path = ROOT / '.sdk/gui-forms-sdk'
+    command: list[str] = [sys.executable, '-B', str(ROOT / f'tools/package_{system}.py'), '--build', str(build),
+                          '--toolkit', str(sdk), '--output', str(output), '--source-revision', revision]
+    if system == 'windows':
+        command += ['--runtime-dir', str(sdk / 'bin'), '--arch', platform.split('-', 1)[1], '--installer']
+    elif system == 'macos':
+        command += ['--runtime', os.environ.get('GAMES_LLVM_RUNTIME') or str(MACOS_RUNTIME)]
+    return command
 
 
-def package(built: Built) -> list[list[str]]:
-    command: list[str] = [sys.executable, '-B', str(ROOT / f'tools/package_{built.system}.py'),
-                          '--build', str(built.build), '--toolkit', str(built.sdk), '--output', str(built.output),
-                          '--source-revision', built.revision]
-    if built.system == 'linux':
-        command += ['--target', built.target, '--depends', tapeout_app.package_depends(built, ('games',))]
-    elif built.system == 'windows':
-        command += ['--arch', built.arch, '--installer']
-    else:
-        command += ['--runtime', str(built.runtime)]
-    return [command]
+def source_revision() -> str:
+    completed: subprocess.CompletedProcess[str] = subprocess.run(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'],
+                                                                 capture_output=True, text=True, check=True)
+    return completed.stdout.strip()
 
 
-def add_arguments(parser: argparse.ArgumentParser) -> None:
+def build(arguments: argparse.Namespace) -> None:
+    platform: str = arguments.platform or devkit_build.host_platform_name()
+    version: str = baseline(ROOT)
+    os.environ['GAMES_RELEASE_VERSION'] = version
+    options: devkit_build.Options = devkit_build.Options(
+        app=ROOT, project=ROOT / 'harness.toml', platform=platform, resolve=arguments.resolve, configure_only=True,
+        tests=False, jobs=arguments.jobs, shared_ccache=devkit_build.shared_ccache(None, dict(os.environ)))
+    devkit_build.check_inputs(options)
+    if devkit_build.windows_target.is_windows_platform(platform):
+        os.environ[devkit_build.windows_target.GENERIC_VARIABLE] = (
+            devkit_build.windows_target.by_platform(platform).arch)
+    # Steps 1 to 5 of devkit_build.py: resolve, fetch, the runtime, the build environment.
+    settings: list[tuple[str, str]] = []
+    step: devkit_build.Step
+    for step in devkit_build.preparation(options):
+        printed: str = devkit_build.run(options, step)
+        if step.settings:
+            settings.extend(devkit_build.settings_of(printed))
+    devkit_build.run(options, devkit_build.environment_step(options, settings))
+    # Its configure, with PlaySuite's own settings; then PlaySuite's compile and package.
+    configure: devkit_build.Step = devkit_build.build_steps(options, settings, True)[0]
+    configure.command += ['-DGAMES_RUNTIME_ASSET_DIR=' + assets_of(arguments).as_posix(),
+                          '-DGAMES_RELEASE_VERSION=' + version]
+    devkit_build.run(options, configure)
+    tree: Path = devkit_build.build_dir(options)
+    devkit_build.run(options, devkit_build.Step('building', ['cmake', '--build', str(tree), '--parallel',
+                                                             str(arguments.jobs)]))
+    output: Path = ROOT / 'dist' / platform
+    if output.exists():
+        shutil.rmtree(output)
+    devkit_build.run(options, devkit_build.Step('packaging', package_command(platform, tree, output,
+                                                                             source_revision())))
+    print('Packaged PlaySuite ' + version + ' for ' + platform + ' in ' + str(output), flush=True)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser: argparse.ArgumentParser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--platform', choices=devkit_build.PLATFORMS, default='')
+    parser.add_argument('--resolve', action='store_true', help='resolve GUI.Forms again (the newest green build)')
+    parser.add_argument('--jobs', type=int, default=2)
     parser.add_argument('--assets', type=Path, help='portable assets prepared before (tools/prepare_portable_assets.py)')
     parser.add_argument('--ffmpeg', default='ffmpeg', help='the FFmpeg that prepares them when --assets is not given')
+    arguments: argparse.Namespace = parser.parse_args(argv)
+    try:
+        build(arguments)
+    except devkit_build.BuildError as error:
+        print('build_in_house: ' + str(error), file=sys.stderr)
+        return 1
+    return 0
 
-
-APP: App = App(name='playsuite', root=ROOT, targets=('games',), options=options, package=package,
-               arguments=add_arguments, version=lambda: baseline(ROOT),
-               environment=lambda built: {'GAMES_RELEASE_VERSION': built.version})
 
 if __name__ == '__main__':
-    raise SystemExit(tapeout_app.main(APP))
+    raise SystemExit(main())
