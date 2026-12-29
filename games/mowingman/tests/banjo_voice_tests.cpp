@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 
 namespace {
@@ -154,20 +155,27 @@ void test_cost() {
     play(band, 60, 1.0);
     const double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     std::printf("banjo band: 60 s of sound in %.3f s\n", took);
-    // generous for a busy machine; it measures well under 1% of a core
+    // A timing check (mowingman_banjo_cost, label timing): generous for a busy machine; it
+    // measures well under 1% of a core.
     require(took < 6, "the band costs a small fraction of one core");
 }
 
 } // namespace
 
-int main() {
+// `cost` runs only the cost check, a timing test (cmake/TimingProof.cmake); no argument
+// runs the rest, which read no clock.
+int main(int argc, char** argv) {
+    if (argc > 1 && std::strcmp(argv[1], "cost") == 0) {
+        test_cost();
+        std::printf("banjo voice cost: %d checks passed\n", checks);
+        return 0;
+    }
     test_styles();
     test_deterministic();
     test_tunes();
     test_solo();
     test_lead();
     test_gain();
-    test_cost();
     std::printf("banjo voice: %d checks passed\n", checks);
     return 0;
 }

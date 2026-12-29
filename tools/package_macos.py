@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import plistlib
 import re
@@ -13,7 +14,8 @@ from package_common import (BUNDLE_IDENTIFIER, ROOT, copy_resources, project_ver
 
 # The pinned harness (harness.lock) at template_harness/ in the workspace: its audit of
 # every image's architecture, minimum macOS and C++ runtime.
-HARNESS = ROOT / "template_harness" / "harness"
+# The in-house build (tools/build_in_house.py) names the harness it runs from.
+HARNESS = Path(os.environ.get("HARNESS_TAPEOUT_TOOLS") or ROOT / "template_harness" / "harness")
 
 
 def run(arguments):

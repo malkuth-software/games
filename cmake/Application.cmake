@@ -6,6 +6,10 @@ add_library(game_audio_adapters STATIC ${GAMES_MODULE_AUDIO}
     src/audio_loader.cpp src/pcm_player.cpp src/scene_audio.cpp src/bar_music.cpp src/audio.cpp)
 target_include_directories(game_audio_adapters PUBLIC src)
 target_link_libraries(game_audio_adapters PUBLIC GUIForms::Audio game_paths music_core)
+# An installed GUI.Forms has the loop transport as a target of its own.
+if(TARGET GUIForms::AudioLoopTransport)
+    target_link_libraries(game_audio_adapters PUBLIC GUIForms::AudioLoopTransport)
+endif()
 add_library(game_text_frames STATIC src/text_requests.cpp src/game_text.cpp)
 target_include_directories(game_text_frames PUBLIC src)
 target_link_libraries(game_text_frames PUBLIC GUIForms::TextMasks)
@@ -80,16 +84,15 @@ gui_forms_add_form(games forms/playsuite.form CLASS PlaySuiteWindow NAMESPACE ga
                    TYPES "${GAMES_FORM_TYPES}")
 gui_forms_add_theme(games themes/playsuite FUNCTION playsuite_theme NAMESPACE games
                     FORMS forms/playsuite.form)
-set_target_properties(games PROPERTIES
-    MACOSX_BUNDLE_BUNDLE_NAME "PlaySuite"
-    MACOSX_BUNDLE_GUI_IDENTIFIER "com.malkuthsoft.playsuite"
-    MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}")
+# PlaySuite's identity (GUI.Forms application identity) from the one icon
+# image: on Windows the ICON, VERSIONINFO and manifest resources, on macOS
+# the .icns and the Info.plist keys, on Linux the .desktop file and icon
+# sizes, and the icon every window shows. Registers games_application_identity.
+gui_forms_application_identity(games
+    NAME "PlaySuite" ID com.malkuthsoft.playsuite VERSION "${PROJECT_VERSION}" VENDOR "Malkuthsoft"
+    ICON assets/Games.png ICNS assets/Games.icns DESCRIPTION "Card and puzzle games" CATEGORIES "Game;CardGame;LogicGame;")
 if(APPLE)
     set(games_resources "$<TARGET_BUNDLE_DIR:games>/Contents/Resources")
-    set_source_files_properties(assets/Games.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
-    target_sources(games PRIVATE assets/Games.icns)
-    set_target_properties(games PROPERTIES MACOSX_BUNDLE_ICON_FILE "Games.icns")
 else()
     set(games_resources "$<TARGET_FILE_DIR:games>")
 endif()
@@ -134,6 +137,12 @@ add_executable(solitaire_deal_tests tests/solitaire_deal_tests.cpp)
 target_link_libraries(solitaire_deal_tests PRIVATE game_ui)
 add_test(NAME solitaire_deal COMMAND solitaire_deal_tests)
 set_tests_properties(solitaire_deal PROPERTIES TIMEOUT 60 ENVIRONMENT "GAMES_ASSET_DIR=${GAMES_RUNTIME_ASSET_DIR}")
+# The same deal held to its wall-time budgets: the command's return and the frames' spacing
+# (cmake/TimingProof.cmake). The deal runs on the whole shell, so the shell is its input.
+set(games_deal_timing_inputs src shared games controls forms themes cmake CMakeLists.txt tests/test_paths.hpp)
+games_timing_test(NAME solitaire_deal_timing UNIT games/solitaire INPUTS ${games_deal_timing_inputs} tests/solitaire_deal_tests.cpp
+                  COMMAND $<TARGET_FILE:solitaire_deal_tests> timing
+                  PROPERTIES TIMEOUT 60 ENVIRONMENT "GAMES_ASSET_DIR=${GAMES_RUNTIME_ASSET_DIR}")
 # The same deal in PlaySuite's real AppKit window at backing scale 2: every presented draw's
 # time, cost and damage from the host's draw trace, judged for gaps and per-card flights
 # (exit 77 at another scale; PLAYSUITE_DEAL_CAPTURE_DIR saves frames of a second deal).
@@ -147,9 +156,11 @@ gui_forms_add_theme(solitaire_deal_native_probe themes/playsuite FUNCTION playsu
 add_custom_command(TARGET solitaire_deal_native_probe POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${GUIForms_FONT_DIR}"
             "$<TARGET_BUNDLE_DIR:solitaire_deal_native_probe>/Contents/Resources/fonts")
-add_test(NAME solitaire_deal_native COMMAND $<TARGET_FILE:solitaire_deal_native_probe>)
-set_tests_properties(solitaire_deal_native PROPERTIES RUN_SERIAL TRUE TIMEOUT 60 SKIP_RETURN_CODE 77
-                     LABELS native ENVIRONMENT "GAMES_ASSET_DIR=${GAMES_RUNTIME_ASSET_DIR}")
+# A timing test (cmake/TimingProof.cmake): it judges the presented draws' spacing.
+games_timing_test(NAME solitaire_deal_native UNIT games/solitaire
+                  INPUTS ${games_deal_timing_inputs} tests/solitaire_deal_native_probe.mm LABELS native
+                  COMMAND $<TARGET_FILE:solitaire_deal_native_probe>
+                  PROPERTIES RUN_SERIAL TRUE TIMEOUT 60 ENVIRONMENT "GAMES_ASSET_DIR=${GAMES_RUNTIME_ASSET_DIR}")
 endif()
 if("fourpegs" IN_LIST GAMES_MODULE_IDS)
 add_executable(fourpegs_pointer_tests tests/fourpegs_pointer_tests.cpp)

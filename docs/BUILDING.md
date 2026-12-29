@@ -75,6 +75,12 @@ ctest --test-dir .build/native-windows-x64/games -LE design --output-on-failure
 
 Reconfigure into a new build folder when moving between a source-built and an installed GUI.Forms; the old folder's cache keeps the other's settings.
 
+## In-house builds
+
+`python3 tools/build_in_house.py` builds and packages PlaySuite for every target in turn, and `--target <target>` for one; a target that fails is named and the others go on, and the command then fails. It takes the GUI.Forms SDK for `gui_forms.lock` from the build host's tapeouts and, when it is missing, builds it first, which compiles only what changed since the kept build (template_harness `docs/tapeout-setup.md` sets the host up). The application's own build fails if a GUI.Forms, stx or STXlib source was compiled. The packages go to `dist/<target>`, with `tapeout.json` naming what they were made from. Targets are `linux-x64`, `linux-arm64`, `macos-arm64` and `windows-x64`. For macOS the output is one `*.macos-input.tar.gz` for each application, not yet signed: template_harness's `harness/macos_release.py send` puts it on the draft release, and the workflow `macos-package.yml` signs it and makes the packages with Apple's tools. The portable assets are prepared with Pillow and FFmpeg, or taken from `--assets <dir>`, a set prepared on any host. A Windows installer needs `makensis` 3.10, a Debian package `dpkg-deb`.
+
+It needs a template_harness checkout that has `harness/tapeout_app.py` (in or beside this checkout, or named by `HARNESS_TAPEOUT_TOOLS`) and this host's tapeout configuration; template_harness's `docs/adopting.md`, "One tapeout for every application", describes both. GitHub's workers use their own workflows.
+
 ## Test reuse in CI
 
 The application and game-core workflows do not rerun a test whose inputs are unchanged

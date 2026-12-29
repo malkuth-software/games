@@ -54,6 +54,9 @@ target_compile_definitions(tg_headless PRIVATE KIT_FONT_DIR="${TG_FONT_DIR}")
 target_link_libraries(tg_headless PUBLIC tg_core)
 
 enable_testing()
+# A check of speed or cost is a timing test: games_timing_test (cmake/TimingProof.cmake),
+# which runs it until it passes on this code and its timing_proof.json records that.
+include("${TG_KIT_DIR}/../../cmake/TimingProof.cmake")
 add_executable(tg_rules_tests tests/rules_tests.cpp)
 target_link_libraries(tg_rules_tests PRIVATE tg_core)
 add_test(NAME tg_rules COMMAND tg_rules_tests)
