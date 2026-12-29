@@ -20,7 +20,7 @@ jobs:
     outputs:
       skip: ${{ steps.tree.outputs.skip }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - id: tree
         env:
           GH_TOKEN: ${{ github.token }}
@@ -31,10 +31,10 @@ jobs:
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.LINUX_X64_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The pinned template_harness (harness.lock): the assets package profile.
       - uses: ./.github/actions/harness-checkout
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: runtime-cache
         with:
           path: build/runtime-assets
@@ -53,7 +53,7 @@ jobs:
         run: |
           echo "HARNESS_TOOLCHAIN_CACHE=$RUNNER_TEMP/linux-llvm" >> "$GITHUB_ENV"
           python3 template_harness/harness/linux_llvm.py cache-key --cache "$RUNNER_TEMP/linux-llvm" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: linux-llvm
         if: steps.runtime-cache.outputs.cache-hit != 'true'
         with:
@@ -62,7 +62,7 @@ jobs:
       - name: Install authoring tools
         if: steps.runtime-cache.outputs.cache-hit != 'true'
         run: sh template_harness/harness/install_linux_ci_packages.sh assets "$RUNNER_TEMP/apt-archives"
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: (steps.runtime-cache.outputs.cache-hit != 'true') && steps.linux-llvm-key.outputs.key != '' && steps.linux-llvm.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
         with:
           path: ${{ steps.linux-llvm-key.outputs.path }}
@@ -78,7 +78,7 @@ jobs:
         run: /usr/bin/python3 tools/verify_portable_assets.py --runtime build/runtime-assets
       - name: Archive platform-independent data
         run: tar -czf build/games-runtime-assets.tar.gz -C build/runtime-assets .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: audio-runtime-data
           path: build/games-runtime-assets.tar.gz
@@ -105,15 +105,16 @@ jobs:
       run:
         shell: ${{ matrix.shell }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # The pinned template_harness (harness.lock) at ./template_harness.
       - uses: ./.github/actions/harness-checkout
       # GUI.Forms lives in its own repository, at gui_forms/; gui_forms.lock pins it.
       - uses: ./.github/actions/gui-forms-checkout
-      - uses: actions/setup-python@v5
-        if: runner.os == 'Windows'
+      # Python 3.12 on every runner, as gui_forms_devkit's devkit-setup action: the harness's
+      # tools need 3.11 or later (tomllib).
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
-          python-version: '3.14'
+          python-version: '3.12'
       # The Windows tools the harness pins (harness/windows_toolchain.json: LLVM
       # 23.1.7's, CMake's, Ninja's and ccache's own release archives), checked by
       # sha256 and put on PATH; the steps run on the runner's Git Bash.
@@ -138,7 +139,7 @@ jobs:
         id: pinned-toolchain-key
         if: runner.os == 'macOS'
         run: python3 "template_harness/harness/pinned_toolchain.py" cache-key --host macos-arm64 --cache "$RUNNER_TEMP/pinned-toolchain" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: pinned-toolchain
         if: steps.pinned-toolchain-key.outputs.key != ''
         with:
@@ -157,11 +158,32 @@ jobs:
           echo "CXX=clang++" >> "$GITHUB_ENV"
           echo "OBJCXX=clang++" >> "$GITHUB_ENV"
           echo "GUI_FORMS_LLVM_RUNTIME=$PWD/.build/toolchain/llvm-23.1.7-macos14" >> "$GITHUB_ENV"
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: steps.pinned-toolchain-key.outputs.key != '' && steps.pinned-toolchain.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
         with:
           path: ${{ steps.pinned-toolchain-key.outputs.path }}
           key: ${{ steps.pinned-toolchain-key.outputs.key }}
+      # The patched ld64.lld template_harness pins in harness/toolchain.lock
+      # (LLVM 23.1.7 with llvm/llvm-project PR #225055; the harness's
+      # docs/patched-linker.md): an Actions cache keyed by the asset's SHA-256,
+      # then pinned_lld.py, which downloads it from the public release on a
+      # miss and checks it either way. gui_forms/cmake/llvm.cmake finds it in
+      # the same directory (<workspace>/.toolchain/lld/<sha256>) and checks it
+      # again. As gui_forms_devkit's devkit-setup action.
+      - name: Name the pinned macOS linker
+        id: pinned-lld
+        if: runner.os == 'macOS'
+        run: python3 template_harness/harness/pinned_lld.py ci-outputs >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: runner.os == 'macOS'
+        with:
+          path: ${{ steps.pinned-lld.outputs.directory }}
+          key: games-pinned-lld-${{ steps.pinned-lld.outputs.sha256 }}
+      - name: Fetch and verify the pinned macOS linker
+        if: runner.os == 'macOS'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 template_harness/harness/pinned_lld.py path
       - name: Restore GUI.Forms macOS 14 runtime
         if: runner.os == 'macOS'
         env:
@@ -187,7 +209,7 @@ jobs:
         run: |
           echo "HARNESS_TOOLCHAIN_CACHE=$RUNNER_TEMP/linux-llvm" >> "$GITHUB_ENV"
           python3 template_harness/harness/linux_llvm.py cache-key --cache "$RUNNER_TEMP/linux-llvm" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: linux-llvm
         if: runner.os == 'Linux'
         with:
@@ -202,7 +224,7 @@ jobs:
           # LLVM's release archive of the pinned release (harness/linux_llvm.py), which has them and lld.
           echo "CC=clang" >> "$GITHUB_ENV"
           echo "CXX=clang++" >> "$GITHUB_ENV"
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: (runner.os == 'Linux') && steps.linux-llvm-key.outputs.key != '' && steps.linux-llvm.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
         with:
           path: ${{ steps.linux-llvm-key.outputs.path }}
@@ -218,7 +240,7 @@ jobs:
           directory="$(python3 template_harness/harness/linux_runtime_manifest.py --directory-name)"
           echo "GUI_FORMS_LLVM_RUNTIME=$PWD/.build/toolchain/$directory" >> "$GITHUB_ENV"
           echo "directory=$directory" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: runner.os == 'Linux'
         with:
           path: .build/toolchain/${{ steps.linux-runtime.outputs.directory }}
@@ -230,7 +252,7 @@ jobs:
             python3 template_harness/harness/build_linux_runtimes.py --work "$RUNNER_TEMP/llvm-runtimes" --prefix "$GUI_FORMS_LLVM_RUNTIME" --jobs 4
           fi
           python3 template_harness/harness/linux_runtime_manifest.py "$GUI_FORMS_LLVM_RUNTIME"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: audio-runtime-data
           path: build/data
@@ -238,9 +260,9 @@ jobs:
         run: |
           mkdir -p build/runtime
           tar -xzf build/data/games-runtime-assets.tar.gz -C build/runtime
-      # Pinned dependency sources (miniaudio) are fetched once and kept;
+      # Pinned dependency sources fetched by the configure are kept;
       # a changed pin repopulates only that dependency.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             .build/fetch/*-src
@@ -255,7 +277,7 @@ jobs:
       - name: Configure source-only audio consumer tests
         run: >-
           cmake -S tests/portable_audio -B build/audio -G Ninja
-          -DCMAKE_BUILD_TYPE=Release -DGUI_FORMS_BUILD_TESTS=ON
+          -DCMAKE_BUILD_TYPE=Release
           -DGAMES_AUDIO_SOURCE_DIR="$PWD/gui_forms"
           ${WINDOWS_TOOLCHAIN_OPTIONS:--DCMAKE_TOOLCHAIN_FILE=$PWD/gui_forms/cmake/llvm.cmake}
           -DFETCHCONTENT_BASE_DIR="$PWD/.build/fetch" -DFETCHCONTENT_UPDATES_DISCONNECTED=ON

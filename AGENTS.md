@@ -143,7 +143,7 @@ executables that pass falsely.
 
 [docs/BUILDING.md](docs/BUILDING.md) and `.github/workflows/applications.yml` are the
 recipe for the complete application and its packages. Release CI pins GUI.Forms
-`df09d23b1d6bc2e538f45cc3e7eb5d349da813e3` (GUI.Forms main after the 2026-12-08 merge of every outstanding local item) from `malkuth-software/gui_forms` and follows
+at the commit `gui_forms.lock` names (`1604fb1e5f078c7691e7d2d4674eb4c84ae8a90a`, GUI.Forms main) from `malkuth-software/gui_forms` and follows
 its LLVM 23.1.7 contract on every platform (macOS 14.0 Apple silicon with GUI.Forms'
 bundled runtime, Windows 10, Ubuntu 24.04), restoring that revision's published
 compiler cache. Ogg Vorbis is decoded by GUI.Forms' stx_vorbis; packages carry its
