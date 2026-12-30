@@ -117,8 +117,10 @@ void blends_stay_in_bytes() {
                       static_cast<float>(random() % 256), static_cast<float>(random() % 256)};
         const std::uint32_t alpha = random() % 256;
         // A valid premultiplied destination: channels no larger than its alpha.
-        const std::uint32_t d = (random() % (alpha + 1)) | ((random() % (alpha + 1)) << 8) |
-                                ((random() % (alpha + 1)) << 16) | (alpha << 24);
+        const std::uint32_t blue = random() % (alpha + 1);
+        const std::uint32_t green = random() % (alpha + 1);
+        const std::uint32_t red = random() % (alpha + 1);
+        const std::uint32_t d = blue | (green << 8) | (red << 16) | (alpha << 24);
         std::uint32_t pixel = d;
         const r3d::Over over = r3d::Over::make(Order::bgra, c);
         static_cast<void>(over.shade(&pixel, nullptr));

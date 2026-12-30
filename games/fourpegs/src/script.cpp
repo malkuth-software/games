@@ -136,7 +136,11 @@ std::vector<std::string> Script::foiled(const std::string& t) {
         "Next time, the code shall be in a colour you have never even seen!", "I shall be back. I always come back. It is in my contract.",
         "Very well. Go. Before I compose myself and change my mind.",
     };
-    return {pick(exclaim), std::string(pick(lament)) + pick(undone) + t + "!", pick(vow)};
+    const std::string first = pick(exclaim);
+    const std::string lament_line = pick(lament);
+    const std::string undone_line = pick(undone);
+    const std::string last = pick(vow);
+    return {first, lament_line + undone_line + t + "!", last};
 }
 
 std::string Script::jab(int streak) {
@@ -198,8 +202,14 @@ std::string Script::muse(const std::string& t) {
     static const std::vector<const char*> more = {"And afterwards, I believe I shall also ", "Tomorrow, I think I shall ",
                                                   "Should time allow, I may also ", "For an encore, I shall "};
     static const std::vector<const char*> after = {".", ". It will be very tidy.", ". Then supper."};
-    if (next() % 2) return std::string(pick(more)) + target() + ".";
-    return std::string(pick(m)) + t + pick(after);
+    if (next() % 2) {
+        const std::string lead = pick(more);
+        const std::string deed = target();
+        return lead + deed + ".";
+    }
+    const std::string lead = pick(m);
+    const std::string ending = pick(after);
+    return lead + t + ending;
 }
 
 std::string Script::poke() {

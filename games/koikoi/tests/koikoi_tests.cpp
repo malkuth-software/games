@@ -193,6 +193,30 @@ int main() {
         CHECK(save(b) == save(s));
         CHECK(!load("koikoi=1\nhand0=1,1,1\n", b));
         CHECK(!load("nonsense", b));
+        // Save admission, the class: a saved round no play reaches is refused at load. The round
+        // above (the negative control) loaded; each line below makes it one the rules never make.
+        const std::string text = save(s);
+        const char* crafted[] = {
+            "pending=48",       // a card past the deck
+            "pending=-7",
+            "pending=5",        // a card waiting with no choice to make
+            "phase=1",          // a choice to make with no card waiting
+            "winner=7",         // a winner past the table
+            "choices=0,0",
+        };
+        for (const char* line : crafted) {
+            const std::string key = std::string(line).substr(0, std::string(line).find('=') + 1);
+            const size_t at = text.find("\n" + key);
+            std::string bad = text;
+            if (at == std::string::npos) {
+                bad = text + line + "\n";
+            } else {
+                const size_t end = text.find('\n', at + 1);
+                bad = text.substr(0, at + 1) + line + text.substr(end);
+            }
+            KoiState c;
+            CHECK(bad != text && !load(bad, c));
+        }
     }
     std::printf("%s (%.2fs)\n", fails ? "FAILED" : "all tests passed", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
     return fails ? 1 : 0;

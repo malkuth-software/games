@@ -330,7 +330,9 @@ void build_turtle_sandbox(Mesh& mesh, double ppm, std::uint64_t seed) {
     b.material = turtle;
     b.torus(V3{0, 0, 0.025}, 0.455, 0.022);
     b.at = Xform{};
-    bucket_and_spade(b, V3{body.x + random_range(random, -0.25, 0.15), random_range(random, -0.2, 0.2), 0.165}, random_range(random, 0, 2 * pi));
+    const V3 toy_at{body.x + random_range(random, -0.25, 0.15), random_range(random, -0.2, 0.2), 0.165};
+    const double toy_turn = random_range(random, 0, 2 * pi);
+    bucket_and_spade(b, toy_at, toy_turn);
     bake_occlusion(mesh, 32);
 }
 

@@ -58,7 +58,11 @@ void base_fill(Tex& t, int size, Col dark, Col light, std::uint64_t seed, double
 void put(Tex& t, int x, int y, Col c) { t.at(x, y) = pack(c); }
 void blend(Tex& t, int x, int y, Col c, float a) { t.at(x, y) = pack(mix(unpack(t.at(x, y)), c, a)); }
 void speckle(Tex& t, int n, Col c, Gen& g, float a = 1) {
-    for (int i = 0; i < n; ++i) blend(t, g.below(t.w), g.below(t.h), c, a);
+    for (int i = 0; i < n; ++i) {
+        const int x = g.below(t.w);
+        const int y = g.below(t.h);
+        blend(t, x, y, c, a);
+    }
 }
 void pebble(Tex& t, int x, int y, int r, Col c) {
     for (int dy = -r; dy <= r; ++dy)
@@ -104,7 +108,11 @@ void Textures::build() {
     Gen g(4242);
     // ---- ground
     base_fill(grass, 64, hex(0x3F7A2A), hex(0x86C24A), 11);
-    for (int i = 0; i < 420; ++i) blade(grass, g.below(64), g.below(64), 2 + g.below(3), g.uni() < .5 ? hex(0x9BD65A) : hex(0x5E9E36), g);
+    for (int i = 0; i < 420; ++i) {
+        const int x = g.below(64), y = g.below(64), h = 2 + g.below(3);
+        const Col c = g.uni() < .5 ? hex(0x9BD65A) : hex(0x5E9E36);
+        blade(grass, x, y, h, c, g);
+    }
     speckle(grass, 90, hex(0x2E5A1F), g, .6f);
     for (int i = 0; i < 7; ++i) {
         const int x = g.below(64), y = g.below(64);
@@ -114,10 +122,19 @@ void Textures::build() {
     // a faint, trodden trail: mostly grass, only a little worn
     trail = grass;
     for (auto& p : trail.px) p = pack(mix(unpack(p), hex(0x9C8A55), .22f));
-    for (int i = 0; i < 40; ++i) pebble(trail, g.below(64), g.below(64), 1, hex(0x9E8C66));
+    for (int i = 0; i < 40; ++i) {
+        const int x = g.below(64), y = g.below(64);
+        pebble(trail, x, y, 1, hex(0x9E8C66));
+    }
     base_fill(grass_alpine, 64, hex(0x6F8B44), hex(0xAFC27A), 12);
-    for (int i = 0; i < 260; ++i) blade(grass_alpine, g.below(64), g.below(64), 2 + g.below(2), hex(0xC4D38A), g);
-    for (int i = 0; i < 20; ++i) pebble(grass_alpine, g.below(64), g.below(64), 1, hex(0x9C9A93));
+    for (int i = 0; i < 260; ++i) {
+        const int x = g.below(64), y = g.below(64), h = 2 + g.below(2);
+        blade(grass_alpine, x, y, h, hex(0xC4D38A), g);
+    }
+    for (int i = 0; i < 20; ++i) {
+        const int x = g.below(64), y = g.below(64);
+        pebble(grass_alpine, x, y, 1, hex(0x9C9A93));
+    }
 
     base_fill(forest, 64, hex(0x2F3F21), hex(0x5B5A31), 13);
     for (int i = 0; i < 160; ++i) {
@@ -138,16 +155,27 @@ void Textures::build() {
     speckle(moss, 160, hex(0xA9CF5E), g, .5f);
 
     base_fill(path, 64, hex(0x8C6A3F), hex(0xC9A46B), 16);
-    for (int i = 0; i < 26; ++i) pebble(path, g.below(64), g.below(64), 1 + g.below(2), g.uni() < .5 ? hex(0x9A948A) : hex(0xB59F7C));
+    for (int i = 0; i < 26; ++i) {
+        const int x = g.below(64), y = g.below(64), r = 1 + g.below(2);
+        const Col c = g.uni() < .5 ? hex(0x9A948A) : hex(0xB59F7C);
+        pebble(path, x, y, r, c);
+    }
     speckle(path, 120, hex(0x6E5230), g, .5f);
 
     base_fill(rock, 64, hex(0x6E6B67), hex(0xACA8A1), 17, 1.6);
-    for (int i = 0; i < 9; ++i) crack(rock, g.below(64), g.below(64), 8 + g.below(14), hex(0x3E3B38), g);
+    for (int i = 0; i < 9; ++i) {
+        const int x = g.below(64), y = g.below(64), length = 8 + g.below(14);
+        crack(rock, x, y, length, hex(0x3E3B38), g);
+    }
     for (int i = 0; i < 14; ++i) { const int x = g.below(64), y = g.below(64); const Col lc = g.uni() < .5 ? hex(0xD8A23A) : hex(0x9FB35A); blend(rock, x, y, lc, .8f); blend(rock, x + 1, y, lc, .6f); }
     speckle(rock, 140, hex(0xC9C5BE), g, .35f);
 
     base_fill(gravel, 64, hex(0x7F786C), hex(0xA89E8C), 18);
-    for (int i = 0; i < 110; ++i) pebble(gravel, g.below(64), g.below(64), 1, std::array<Col, 3>{hex(0x9C978E), hex(0xB8AE98), hex(0x847D72)}[static_cast<size_t>(g.below(3))]);
+    for (int i = 0; i < 110; ++i) {
+        const int x = g.below(64), y = g.below(64);
+        const Col c = std::array<Col, 3>{hex(0x9C978E), hex(0xB8AE98), hex(0x847D72)}[static_cast<size_t>(g.below(3))];
+        pebble(gravel, x, y, 1, c);
+    }
 
     base_fill(snow, 64, hex(0xB9CCE4), hex(0xFAFCFF), 19, 1.9);
     for (int y = 0; y < 64; ++y)  // wind-carved ripples (sastrugi)
@@ -156,15 +184,24 @@ void Textures::build() {
             if (rr > .85) blend(snow, x, y, hex(0xB4C7E2), .3f);
             else if (rr > .6) blend(snow, x, y, hex(0xFFFFFF), .35f);
         }
-    for (int i = 0; i < 90; ++i) put(snow, g.below(64), g.below(64), hex(0xFFFFFF));
-    for (int i = 0; i < 40; ++i) put(snow, g.below(64), g.below(64), hex(0x9FD0FF));
+    for (int i = 0; i < 90; ++i) {
+        const int x = g.below(64), y = g.below(64);
+        put(snow, x, y, hex(0xFFFFFF));
+    }
+    for (int i = 0; i < 40; ++i) {
+        const int x = g.below(64), y = g.below(64);
+        put(snow, x, y, hex(0x9FD0FF));
+    }
 
     base_fill(ice, 64, hex(0x6FB9DA), hex(0xD9F3FB), 20, 1.7);
     for (int i = 0; i < 14; ++i) {
         int x = g.below(64), y = g.below(64);
         for (int k = 0; k < 10 + g.below(12); ++k) { blend(ice, x + k, y - k / 2, hex(0xFFFFFF), .55f); }
     }
-    for (int i = 0; i < 5; ++i) crack(ice, g.below(64), g.below(64), 10, hex(0x5FA9C9), g);
+    for (int i = 0; i < 5; ++i) {
+        const int x = g.below(64), y = g.below(64);
+        crack(ice, x, y, 10, hex(0x5FA9C9), g);
+    }
 
     base_fill(sand, 64, hex(0xC9B07A), hex(0xEAD9A6), 21);
     base_fill(cliff, 32, hex(0x5E5A55), hex(0x948E86), 22, 1.3);
@@ -172,14 +209,23 @@ void Textures::build() {
         const float band = .85f + .3f * static_cast<float>(lattice(0, y / 3, 1, 32, 23));
         for (int x = 0; x < 32; ++x) put(cliff, x, y, shade(unpack(cliff.at(x, y)), band));
     }
-    for (int i = 0; i < 6; ++i) crack(cliff, g.below(32), g.below(32), 7, hex(0x34312E), g);
+    for (int i = 0; i < 6; ++i) {
+        const int x = g.below(32), y = g.below(32);
+        crack(cliff, x, y, 7, hex(0x34312E), g);
+    }
     base_fill(dirt, 32, hex(0x5E3F22), hex(0x8D6438), 24);
     for (int x = 0; x < 32; ++x) {  // grass fringe on top rows
         const int h = 2 + g.below(3);
         for (int y = 0; y < h; ++y) put(dirt, x, y, g.uni() < .5 ? hex(0x5E9E36) : hex(0x7DB845));
     }
-    for (int i = 0; i < 6; ++i) crack(dirt, g.below(32), 4 + g.below(20), 6, hex(0x3A2412), g);
-    for (int i = 0; i < 8; ++i) pebble(dirt, g.below(32), 6 + g.below(24), 1, hex(0x8F8577));
+    for (int i = 0; i < 6; ++i) {
+        const int x = g.below(32), y = 4 + g.below(20);
+        crack(dirt, x, y, 6, hex(0x3A2412), g);
+    }
+    for (int i = 0; i < 8; ++i) {
+        const int x = g.below(32), y = 6 + g.below(24);
+        pebble(dirt, x, y, 1, hex(0x8F8577));
+    }
 
     for (int f = 0; f < 4; ++f) {
         base_fill(water[static_cast<size_t>(f)], 64, hex(0x23679E), hex(0x4AA3D8), 25, 1.1);
@@ -250,7 +296,9 @@ void Textures::build() {
     clear(tuft, 32, 32);
     for (int i = 0; i < 26; ++i) {
         const int x = 8 + g.below(16);
-        blade(tuft, x, 31, 6 + g.below(14), g.uni() < .5 ? hex(0x6FB43E) : hex(0x9AD45A), g, true);
+        const int h = 6 + g.below(14);
+        const Col c = g.uni() < .5 ? hex(0x6FB43E) : hex(0x9AD45A);
+        blade(tuft, x, 31, h, c, g, true);
     }
     clear(fern, 32, 32);
     for (int f = 0; f < 5; ++f) {

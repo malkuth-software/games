@@ -23,7 +23,9 @@ int main(int argc, char** argv) {
     for (int i = 0; i < g.birds; ++i) red[static_cast<size_t>(i)] = flock[static_cast<size_t>(i)].red = i == 2;
     const std::vector<int> at = settle(L, flock, seed);
     const Scene s = scene_of(L, at, red);
-    const Puzzle p = generate(g, s);
+    const std::optional<Puzzle> made = generate(g, s);
+    if (!made) return 1;
+    const Puzzle& p = *made;
     const char* nm[] = {"Ada", "Bram", "Cleo", "Dot", "Ezra", "Fig", "Gus", "Hattie", "Iggy", "Juno"};
     std::vector<std::string> names(nm, nm + g.birds);
     std::vector<Manner> manners;

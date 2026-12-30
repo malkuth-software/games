@@ -202,7 +202,11 @@ Decision decide(const Match& m, int me, const Character& c, const Reading& r, Rn
     const int own_n = static_cast<int>(own.size());
     // a less skilled player misjudges the odds a little, every time
     const double wobble = (1 - c.skill) * .3;
-    auto noisy = [&](double p) { return clamp01(p + (rng.unit() + rng.unit() - 1) * wobble); };
+    auto noisy = [&](double p) {
+        const double first = rng.unit();
+        const double second = rng.unit();
+        return clamp01(p + (first + second - 1) * wobble);
+    };
     auto support = [&](int f) { int s = 0; for (int v : own) s += v == f || v == 1; return s; };
 
     struct Cand { Bid b; double p; int sup; };

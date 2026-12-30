@@ -266,7 +266,11 @@ Finish make_finish(Mineral mineral, std::uint32_t seed) {
         p = {varied(hex(0x4a3024), random, .08), varied(hex(0x2c1c16), random, .08), varied(hex(0x6a4a34), random, .08),
              hex(0x150c08), hex(0xd2b488)};
         f.axis[2] *= .3;
-        f.centre[2] = f.variant == 0 ? (next_unit(random) < .5 ? -1.0 : 1.0) * next_between(random, .9, 1.5) : 0.0;
+        f.centre[2] = 0.0;
+        if (f.variant == 0) {
+            const double side = next_unit(random) < .5 ? -1.0 : 1.0;
+            f.centre[2] = side * next_between(random, .9, 1.5);
+        }
         f.frequency = next_between(random, 10, 18);
         f.warp = next_between(random, .25, .6);
         // Only some walnut is curly.

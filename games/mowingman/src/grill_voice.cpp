@@ -49,7 +49,11 @@ double GrillVoice::uniform() {
 }
 
 double GrillVoice::normal() {
-    return (uniform() + uniform() + uniform() + uniform() - 2) * 1.2;
+    const double a = uniform();
+    const double b = uniform();
+    const double c = uniform();
+    const double d = uniform();
+    return (a + b + c + d - 2) * 1.2;
 }
 
 void GrillVoice::knock(double pan) {
@@ -103,7 +107,9 @@ void GrillVoice::schedule(double pan) {
         if (c > lands + 0.8)
             break;
         const double fade = std::exp(-(c - lands) * 3.5);
-        add(n, c, (0.25 + 0.5 * uniform()) * fade, 0.5 + 0.5 * uniform(), 2);
+        const double gain = (0.25 + 0.5 * uniform()) * fade;
+        const double tone = 0.5 + 0.5 * uniform();
+        add(n, c, gain, tone, 2);
     }
     for (; n < strikes_.size(); ++n)
         strikes_[n].live = false;

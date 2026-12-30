@@ -287,7 +287,12 @@ void MarimbaBand::plan_bar() noexcept {
         if (bar == 1 && squeeze_answer_) tune_bar(bar, Instrument::squeeze, .5, .25);
         else tune_bar(bar, Instrument::marimba, .75, .12);
     }
-    if (random_.uniform() < .1) at(random_.uniform() * 3.5, Instrument::bird, 88 + random_.pick(8), .45, 0, random_.uniform() * 1.6 - .8);
+    if (random_.uniform() < .1) {
+        const double when = random_.uniform() * 3.5;
+        const int pitch = 88 + random_.pick(8);
+        const double pan = random_.uniform() * 1.6 - .8;
+        at(when, Instrument::bird, pitch, .45, 0, pan);
+    }
     ++bar_;
     ++bars_;
     next_bar_ += static_cast<std::int64_t>(4 * beat_ * sample_rate);

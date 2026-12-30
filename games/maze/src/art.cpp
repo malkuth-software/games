@@ -435,7 +435,11 @@ Canvas cosmos() {
         }
     Rand r{97};
     double ox[9], oy[9];
-    for (int i = 0; i < 260; ++i) c.fill_rect(r.in(0, N), r.in(0, N), 1.4, 1.4, i % 5 ? hex(0xE8E8FF, .8f) : hex(0xF8E090, .9f));
+    for (int i = 0; i < 260; ++i) {
+        const double x = r.in(0, N);
+        const double y = r.in(0, N);
+        c.fill_rect(x, y, 1.4, 1.4, i % 5 ? hex(0xE8E8FF, .8f) : hex(0xF8E090, .9f));
+    }
     for (int i = 0; i < 18; ++i) {
         const double x = r.in(0, N), y = r.in(0, N), s = r.in(4, 7);
         const int n = copies(x, y, s, ox, oy);
@@ -649,7 +653,11 @@ Canvas stained_glass() {
     Rand r{1013};
     const Col jewels[] = {hex(0xC81830), hex(0x1E50C0), hex(0x20A050), hex(0xE8B020), hex(0x8A30B0), hex(0x20A0B0), hex(0xE06820)};
     std::vector<std::pair<double, double>> seeds;
-    for (int i = 0; i < 46; ++i) seeds.emplace_back(r.in(0, N), r.in(0, N));
+    for (int i = 0; i < 46; ++i) {
+        const double x = r.in(0, N);
+        const double y = r.in(0, N);
+        seeds.emplace_back(x, y);
+    }
     for (int y = 0; y < N; ++y)
         for (int x = 0; x < N; ++x) {
             double d1 = 1e9, d2 = 1e9;

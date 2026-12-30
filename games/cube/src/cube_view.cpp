@@ -183,6 +183,7 @@ void CubeView::take_board(Puzzle puzzle) {
     session_.portals_met = session_.portals_met || !puzzle.portals.empty();
     session_.puzzle = std::move(puzzle);
     session_.play = fresh_play(session_.puzzle);
+    board_number_ += 1;
     tracing_ = false;
     seeking_ = false;
     hover_ = -1;
@@ -621,8 +622,9 @@ render::Rect CubeView::changes(const Box& board) {
     if (!shown_.valid || panel || shown_.panel || !same_board) {
         // A panel covers everything; a new size or a first frame changes it all.
         damage = render::Rect{0, 0, device_width_, device_height_};
-    } else if (!same_pose || motion_.phase != Phase::resting || shown_.paths.size() != pairs) {
-        // The cube moved: where it is now and where it was.
+    } else if (!same_pose || motion_.phase != Phase::resting || shown_.paths.size() != pairs ||
+               shown_.dealt != board_number_) {
+        // The cube moved, or it is another board: where it is now and where it was.
         damage = cube.united(shown_.cube);
     } else {
         // At rest only the hover and the lines being drawn change.
@@ -645,6 +647,7 @@ render::Rect CubeView::changes(const Box& board) {
     shown_.panel = panel;
     shown_.pose = look;
     shown_.board = board;
+    shown_.dealt = board_number_;
     shown_.hover = hover;
     shown_.paths = session_.play.paths;
     shown_.live = std::move(live);

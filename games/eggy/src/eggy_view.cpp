@@ -322,7 +322,12 @@ void EggyView::handle(const Event& e) {
         case Ev::ledge_found: say("ctx_ledge", .5); break;
         case Ev::preen: audio_sfx("eggy_preen", .45f, rnd(.9f, 1.1f), snd); say("idle_preen_flap", .3); break;
         case Ev::flap: audio_sfx("eggy_flap", .5f, rnd(.9f, 1.15f), snd); say("idle_preen_flap", .25); break;
-        case Ev::chirp: audio_sfx("eggy_chirp_0" + std::to_string(1 + std::rand() % 6), .45f, rnd(.95f, 1.25f), snd); break;
+        case Ev::chirp: {
+            const int clip = 1 + std::rand() % 6;
+            const float rate = rnd(.95f, 1.25f);
+            audio_sfx("eggy_chirp_0" + std::to_string(clip), .45f, rate, snd);
+            break;
+        }
         case Ev::shiver: say("cold", .6); break;
         case Ev::fan: say("sun_heat", .6); break;
         case Ev::look: say("misunderstandings", .3); break;
@@ -415,8 +420,11 @@ void EggyView::tick() {
         bubble_.age += dt;
         bubble_.shown = games::whole_characters(bubble_.text, static_cast<int>(bubble_.age * 34));
         if (bubble_.shown / 3 != before / 3 && bubble_.shown < static_cast<int>(bubble_.text.size()) && bubble_.text[static_cast<size_t>(bubble_.shown)] != ' ')
-            audio_sfx("eggy_chirp_0" + std::to_string(1 + std::rand() % 6), bubble_.officer ? .2f : .28f,
-                      (bubble_.officer ? .75f : 1.05f) + .3f * static_cast<float>(std::rand()) / RAND_MAX, sound_on());
+        {
+            const int clip = 1 + std::rand() % 6;
+            const float rate = (bubble_.officer ? .75f : 1.05f) + .3f * static_cast<float>(std::rand()) / RAND_MAX;
+            audio_sfx("eggy_chirp_0" + std::to_string(clip), bubble_.officer ? .2f : .28f, rate, sound_on());
+        }
         if (bubble_.age > bubble_.dur) {
             bubble_ = Bubble{};
             if (!queue_.empty()) { bubble_ = queue_.front(); queue_.erase(queue_.begin()); }

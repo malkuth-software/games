@@ -1,5 +1,6 @@
 #include "help_route.hpp"
 #include "runtime_paths.hpp"
+#include "game_data.hpp"
 #include "koi_view.hpp"
 
 #include "platform/audio.hpp"
@@ -382,24 +383,15 @@ void KoiView::persist() {
     std::string body = koi::save(s_);
     body += "next_opponent=" + std::to_string(next_opponent_) + "\nsound=" + (sound_ ? "1" : "0") + "\nmusic=" + (music_ ? "1" : "0") + "\n";
     const std::string all = "KOIKOI1\n" + body + "check=" + std::to_string(fnv(body)) + "\n";
-    const std::string p = save_path(opt_.dev);
-    std::error_code ec;
-    std::filesystem::create_directories(std::filesystem::path(p).parent_path(), ec);
-    {
-        std::ofstream f(p + ".tmp", std::ios::binary | std::ios::trunc);
-        if (!f) return;
-        f << all;
-    }
-    std::filesystem::rename(p + ".tmp", p, ec);
-    dirty_ = false;
+    // The suite's one save writer: replaced only by a whole file; owed until it is in place.
+    if (::games::replace_file(std::filesystem::path(save_path(opt_.dev)), all)) dirty_ = false;
 }
 
 bool KoiView::load() {
-    std::ifstream f(save_path(opt_.dev), std::ios::binary);
-    if (!f) return false;
-    std::stringstream ss;
-    ss << f.rdbuf();
-    const std::string all = ss.str();
+    // A save is a few kilobytes; a file past 64 KiB is not one and is not read.
+    const std::optional<std::string> read = ::games::read_file_bounded(std::filesystem::path(save_path(opt_.dev)), 65536);
+    if (!read) return false;
+    const std::string& all = *read;
     if (all.rfind("KOIKOI1\n", 0) != 0) return false;
     const size_t ck = all.rfind("check=");
     if (ck == std::string::npos || ck < 8) return false;

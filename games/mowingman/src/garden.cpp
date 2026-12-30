@@ -216,7 +216,9 @@ Garden make_garden(std::uint64_t seed) {
     // Trees: often none, sometimes a few.
     const double tree_chances[5] = {0.38, 0.26, 0.20, 0.11, 0.05};
     // (the lawn is four times the area it was: about twice as many as these)
-    const int trees = 2 * pick(random, tree_chances, 5) + (random_unit(random) < 0.4 ? 1 : 0);
+    const int tree_pairs = pick(random, tree_chances, 5);
+    const int odd_tree = random_unit(random) < 0.4 ? 1 : 0;
+    const int trees = 2 * tree_pairs + odd_tree;
     for (int index = 0; index < trees; ++index) {
         Tree tree{};
         tree.trunk = random_range(random, 0.11, 0.17);

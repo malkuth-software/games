@@ -416,8 +416,7 @@ void DiceView::say(int seat, const std::string& text, double life) {
 
 void DiceView::persist() {
     L_.rng = rng_.s;
-    save_ledger(save_path(opt_.dev), L_);
-    dirty_ = false;
+    if (save_ledger(save_path(opt_.dev), L_)) dirty_ = false;   // owed until the file is in place
 }
 
 void DiceView::play(const std::string& name, float gain, float rate) {
@@ -590,12 +589,18 @@ void DiceView::tick() {
         b.age += dt;
         b.shown = games::whole_characters(b.text, static_cast<int>(b.age * 38));
         if (b.shown / 3 != before / 3 && b.shown < static_cast<int>(b.text.size()) && b.text[static_cast<size_t>(b.shown)] != ' ') {
-            if (b.seat < 0) play("ld_keeper_0" + std::to_string(1 + rng_.range(3)), .35f, .9f + .1f * static_cast<float>(rng_.unit()));
+            if (b.seat < 0) {
+                const int clip = 1 + rng_.range(3);
+                const float rate = .9f + .1f * static_cast<float>(rng_.unit());
+                play("ld_keeper_0" + std::to_string(clip), .35f, rate);
+            }
             else if (b.seat > 0 && b.seat < static_cast<int>(st_.crew.size())) {
                 const Species sp = ch(b.seat).species;
                 const int v = static_cast<int>(sp);
                 const float pitch = sp == Species::turtle || sp == Species::grouper ? .8f : sp == Species::eel || sp == Species::crab ? 1.25f : 1.0f;
-                play("ld_voice_" + std::to_string(v) + "_0" + std::to_string(1 + rng_.range(3)), .32f, pitch * (.94f + .12f * static_cast<float>(rng_.unit())));
+                const int clip = 1 + rng_.range(3);
+                const float rate = pitch * (.94f + .12f * static_cast<float>(rng_.unit()));
+                play("ld_voice_" + std::to_string(v) + "_0" + std::to_string(clip), .32f, rate);
             }
         }
     }

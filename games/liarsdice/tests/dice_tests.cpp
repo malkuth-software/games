@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <set>
+#include <vector>
 
 using namespace ld;
 
@@ -245,6 +246,28 @@ int main() {
         c.match.dice[1].pop_back();
         Ledger d;
         CHECK(parse(serialize(c), d) && !d.in_match && d.owed == 37);
+        // Save admission, the class: a round no play reaches (a seat or bid the rules never make)
+        // drops the game; the unmutated round above (the negative control) was kept.
+        std::vector<Ledger> crafted;
+        for (int k = 0; k < 11; ++k) crafted.push_back(l);
+        crafted[0].match.bidder = -1;                       // a bid with no bidder
+        crafted[1].match.bidder = 7;                        // a bidder past the table
+        crafted[2].match.bidder = crafted[2].match.turn;    // the mover bid last
+        crafted[3].match.bid = {99, 4};                     // more dice than the table holds
+        crafted[3].match.history.back().bid = {99, 4};
+        crafted[4].match.bid = {3, 7};                      // no such face
+        crafted[4].match.history.back().bid = {3, 7};
+        crafted[5].match.history.back().who = -3;           // a bid from no seat
+        crafted[6].match.history.clear();                   // a standing bid nobody made
+        crafted[7].match.bid = {};                          // no bid, yet a bidder and a history
+        crafted[8].match.history.insert(crafted[8].match.history.begin(), BidRec{0, {5, 6}});   // the bids fall
+        crafted[9].match.history.back().bid = {4, 4};       // the history ends elsewhere than the bid
+        crafted[10].match.count[static_cast<size_t>(crafted[10].match.turn)] = 0;   // the mover has no dice
+        crafted[10].match.dice[static_cast<size_t>(crafted[10].match.turn)].clear();
+        for (const Ledger& x : crafted) {
+            Ledger y;
+            CHECK(parse(serialize(x), y) && !y.in_match && y.owed == 37);
+        }
     }
     std::printf("%s (%.2fs)\n", fails ? "FAILED" : "all tests passed", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
     return fails ? 1 : 0;

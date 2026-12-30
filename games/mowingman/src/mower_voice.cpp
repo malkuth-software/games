@@ -73,7 +73,13 @@ class Random final {
     }
     // Unit-power noise for the filters; its shape does not matter once filtered.
     double white() { return (unit() - 0.5) * 3.4641016151377544; }
-    double gauss() { return (unit() + unit() + unit() + unit() - 2.0) * 1.7320508075688772; }
+    double gauss() {
+        const double a = unit();
+        const double b = unit();
+        const double c = unit();
+        const double d = unit();
+        return (a + b + c + d - 2.0) * 1.7320508075688772;
+    }
 
   private:
     std::uint64_t state_{};
@@ -316,7 +322,10 @@ struct MowerVoice::State {
 void MowerVoice::State::step(float& left, float& right) {
     // Grass is never even: the load the deck feels wanders round what the lawn reports.
     load = load_glide.low(std::clamp(controls.load, 0.0, 1.0));
-    const double texture = 1 + 0.3 * slow.next(random) + 0.25 * medium.next(random) + 0.12 * quick.next(random);
+    const double slow_wander = slow.next(random);
+    const double medium_wander = medium.next(random);
+    const double quick_wander = quick.next(random);
+    const double texture = 1 + 0.3 * slow_wander + 0.25 * medium_wander + 0.12 * quick_wander;
     const double grass = std::clamp(load * texture, 0.0, 1.1);
 
     // The governor. The lever moves the governed speed no faster than a hand would.

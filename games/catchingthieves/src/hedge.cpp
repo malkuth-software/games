@@ -179,14 +179,21 @@ Tex leaf_texture(double surface, std::uint32_t seed, double lx, double ly) {
             const double len = 1.15 + rnd.next() * .9, wid = len * (.5 + .2 * rnd.next());
             const double depth = k.z + k.r * .55 * std::sqrt(std::max(0.0, 1 - d * d / (k.r * k.r))) + .3;
             const double warm = rnd.next() < .25 ? 1 : rnd.next() < .3 ? -1 : 0;
-            leaf(s, x, y, rnd.next() * 6.2831853, len, wid, depth, .84 + .30 * rnd.next(), warm);
+            const double turn = rnd.next() * 6.2831853;
+            const double shade = .84 + .30 * rnd.next();
+            leaf(s, x, y, turn, len, wid, depth, shade, warm);
         }
     }
     // twigs in the deep gaps
     Splat bark;
     const int twigs = static_cast<int>(26 - 18 * surface);
-    for (int i = 0; i < twigs; ++i)
-        twig(bark, rnd, rnd.next() * n, rnd.next() * n, -1.5708 + (rnd.next() - .5) * 1.6, 8 + rnd.next() * 20, 0);
+    for (int i = 0; i < twigs; ++i) {
+        const double x = rnd.next() * n;
+        const double y = rnd.next() * n;
+        const double angle = -1.5708 + (rnd.next() - .5) * 1.6;
+        const double length = 8 + rnd.next() * 20;
+        twig(bark, rnd, x, y, angle, length, 0);
+    }
     std::vector<float> r(count), g(count), b(count);
     double sum = 0;
     for (size_t i = 0; i < count; ++i) {
@@ -250,7 +257,10 @@ Tex fringe_texture() {
     for (int i = 0; i < 260; ++i) {
         const double x = rnd.next() * kTexSide, len = 1.3 + rnd.next() * 1.4;
         const double y = 6 + rnd.next() * 10;  // tips standing at different heights in the 128 x 16 band
-        leaf(s, x, y, -1.5708 + (rnd.next() - .5) * 1.9, len, len * .55, 1, .86 + .3 * rnd.next(), rnd.next() < .3 ? 1 : 0);
+        const double turn = -1.5708 + (rnd.next() - .5) * 1.9;
+        const double shade = .86 + .3 * rnd.next();
+        const double warm = rnd.next() < .3 ? 1 : 0;
+        leaf(s, x, y, turn, len, len * .55, 1, shade, warm);
     }
     Tex t;
     t.make(kTexSide, 16);

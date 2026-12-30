@@ -192,11 +192,10 @@ std::vector<World> consistent(const Puzzle& p, const Asked* asked) {
 
 std::vector<int> suspects(const Puzzle& p, const Asked* asked) { return culprits_of(consistent(p, asked)); }
 
-Puzzle generate(const GenParams& g, const Scene& scene) {
+std::optional<Puzzle> generate(const GenParams& g, const Scene& scene) {
     Rng r(g.seed);
     const int n = scene.birds();
     const int liars = std::clamp(g.liars, 1, 2);
-    Puzzle best;
     for (int attempt = 0; attempt < 400; ++attempt) {
         Puzzle p;
         p.birds = n;
@@ -317,7 +316,7 @@ Puzzle generate(const GenParams& g, const Scene& scene) {
         p.difficulty = claims * 3 + static_cast<int>(consistent(p).size()) + liars * 4 + (p.asker >= 0 ? 8 : 0) + n;
         return p;
     }
-    return best;
+    return std::nullopt;
 }
 
 }  // namespace pt

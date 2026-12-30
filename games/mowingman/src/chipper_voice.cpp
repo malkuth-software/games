@@ -25,7 +25,9 @@ void ChipperVoice::render_add(std::span<float> stereo, double intensity) {
         // Chips on the deck: a couple of hundred short bright bursts a second, each its own colour and length.
         if (uniform() < 180.0 / sample_rate) {
             Burst& burst = clatter_[clatter_slot_];
-            burst.env = 0.4 + 0.8 * uniform() * uniform();
+            const double env_a = uniform();
+            const double env_b = uniform();
+            burst.env = 0.4 + 0.8 * env_a * env_b;
             burst.k = 0.35 + 0.5 * uniform();
             burst.decay = 0.985 + 0.012 * uniform();
             clatter_slot_ = (clatter_slot_ + 1) % 8;

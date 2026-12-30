@@ -4,6 +4,7 @@
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
+#include <vector>
 #include "test_paths.hpp"
 void require(bool condition, const char* message) {
     if (!condition)
@@ -124,6 +125,90 @@ int main() {
                     old.top_scores[0][0].value == 120 && old.top_scores[7].empty() && old.games[0].state.seed == 77,
                 "its game, name and scores kept; TriPeaks not started");
         require(games::save_cabinet(path, old) && games::load_cabinet(path, loaded) && loaded.started[0], "saved again as version 3");
+    }
+    {
+        // Save admission, the class: a saved card game is admitted only in a shape play reaches
+        // (Game::invariant is the reader's test). Each crafted state below keeps all 52 or 104
+        // cards, so only the shape is wrong; each must be refused. The dealt states are the
+        // negative control and must be admitted.
+        std::vector<games::Game> dealt(games::kind_count);
+        for (int k = 0; k < games::kind_count; ++k) {
+            dealt[k].deal(static_cast<games::Kind>(k), 4321 + k);
+            require(dealt[k].invariant(), "a dealt game is admitted (control)");
+        }
+        std::vector<games::Game> crafted;
+        {
+            // Klondike: a 25-card talon (the solver's talon holds 24).
+            games::Game g = dealt[static_cast<int>(games::Kind::solitaire)];
+            games::Card c = g.state.piles[0].back();
+            g.state.piles[0].pop_back();
+            c.up = false;
+            g.state.piles[14].push_back(c);
+            crafted.push_back(g);
+        }
+        {
+            // Klondike: a column with more face-down cards than its deal gives it.
+            games::Game g = dealt[static_cast<int>(games::Kind::solitaire)];
+            games::Card c = g.state.piles[6].back();
+            g.state.piles[6].pop_back();
+            c.up = false;
+            g.state.piles[1].insert(g.state.piles[1].begin(), c);
+            g.state.piles[6].back().up = true;
+            crafted.push_back(g);
+        }
+        {
+            // Spider: a 51-card stock.
+            games::Game g = dealt[static_cast<int>(games::Kind::spider)];
+            games::Card c = g.state.piles[0].back();
+            g.state.piles[0].pop_back();
+            g.state.piles[0].back().up = true;
+            c.up = false;
+            g.state.piles[14].push_back(c);
+            crafted.push_back(g);
+        }
+        {
+            // FreeCell: two cards in one cell.
+            games::Game g = dealt[static_cast<int>(games::Kind::freecell)];
+            for (int n = 0; n < 2; ++n) {
+                g.state.piles[16].push_back(g.state.piles[n].back());
+                g.state.piles[n].pop_back();
+            }
+            crafted.push_back(g);
+        }
+        {
+            // Hearts: a card on the trick with the turn still at the leader.
+            games::Game g = dealt[static_cast<int>(games::Kind::hearts)];
+            g.state.passing = false;
+            g.state.piles[10].push_back(g.state.piles[static_cast<std::size_t>(g.state.leader)].back());
+            g.state.piles[static_cast<std::size_t>(g.state.leader)].pop_back();
+            crafted.push_back(g);
+        }
+        {
+            // TriPeaks: two cards at one place.
+            games::Game g = dealt[static_cast<int>(games::Kind::tripeaks)];
+            const int place = games::tripeaks_pile(0);
+            g.state.piles[static_cast<std::size_t>(place)].push_back(g.state.piles[15].back());
+            g.state.piles[15].pop_back();
+            if (g.state.piles[15].empty()) {
+                g.state.piles[15].push_back(g.state.piles[14].back());
+                g.state.piles[14].pop_back();
+            }
+            crafted.push_back(g);
+        }
+        {
+            // Any kind: a card whose rank is not the one its id names.
+            games::Game g = dealt[static_cast<int>(games::Kind::freecell)];
+            g.state.piles[0].back().rank = g.state.piles[0].back().rank % 13 + 1;
+            crafted.push_back(g);
+        }
+        {
+            // Any kind: one card twice, another missing.
+            games::Game g = dealt[static_cast<int>(games::Kind::freecell)];
+            g.state.piles[0].back() = g.state.piles[1].back();
+            crafted.push_back(g);
+        }
+        for (const games::Game& g : crafted)
+            require(!g.invariant(), "a crafted card state is refused");
     }
     std::filesystem::remove_all(root);
     std::cout << "Passed: all-game saves, card ordering, settings, checksum, future-version "

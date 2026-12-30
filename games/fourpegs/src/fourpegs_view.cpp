@@ -294,7 +294,9 @@ void FourPegsView::speech_tick(double dt) {
     actor_.set_talking(typing);
     // his voice: a low murmured syllable every few letters
     if (typing && sp.gesture != Gesture::triumph && say_shown_ / 3 != before / 3 && say_text_[static_cast<size_t>(say_shown_)] != ' ')
-        play("fp_voice_0" + std::to_string(1 + std::rand() % 8), .5f, .94f + .1f * static_cast<float>(std::rand() % 100) / 100);
+        const int clip = 1 + std::rand() % 8;
+        const float rate = .94f + .1f * static_cast<float>(std::rand() % 100) / 100;
+        play("fp_voice_0" + std::to_string(clip), .5f, rate);
     if (say_age_ > say_text_.size() / 30.0 + sp.hold + .6) {
         actor_.speech.pop_front();
         say_text_.clear();

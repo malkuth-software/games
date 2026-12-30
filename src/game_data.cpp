@@ -1,5 +1,6 @@
 #include "game_data.hpp"
 #include "runtime_paths.hpp"
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <system_error>
@@ -35,43 +36,49 @@ bool valid_path(std::string_view relative) {
 std::filesystem::path entry(std::string_view game, std::string_view name) {
     return state_directory() / "game-data" / std::string(game) / std::string(name);
 }
-std::optional<std::string> read_bounded(const std::filesystem::path& path, std::size_t limit) {
+}  // namespace
+
+std::optional<std::string> read_file_bounded(const std::filesystem::path& path, std::size_t limit) {
+    std::error_code error;
+    const std::uintmax_t size = std::filesystem::file_size(path, error);
+    if (error || size > limit) {
+        return std::nullopt;
+    }
     std::ifstream file(path, std::ios::binary);
     if (!file) {
         return std::nullopt;
     }
-    std::string bytes(limit + 1, '\0');
+    // Read one byte past the limit: a file that grew after its size was asked is refused too.
+    std::string bytes(static_cast<std::size_t>(size) + 1, '\0');
     file.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     const std::size_t read = static_cast<std::size_t>(file.gcount());
-    if (read > limit) {
+    if (read > limit || read > static_cast<std::size_t>(size)) {
         return std::nullopt;
     }
     bytes.resize(read);
     return bytes;
 }
-}  // namespace
 
-bool save_game_data(std::string_view game, std::string_view name, std::string_view bytes) {
-    if (!valid_name(game) || !valid_name(name) || bytes.size() > game_data_limit) {
-        return false;
-    }
-    const std::filesystem::path path = entry(game, name);
+bool replace_file(const std::filesystem::path& path, std::string_view bytes) {
     std::error_code error;
-    std::filesystem::create_directories(path.parent_path(), error);
+    if (path.has_parent_path()) {
+        std::filesystem::create_directories(path.parent_path(), error);
+    }
     std::filesystem::path temporary = path;
     temporary += ".tmp";
+    bool written = false;
     {
         std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-        if (!file) {
-            return false;
-        }
-        file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-        file.flush();
-        if (!file) {
+        if (file) {
+            file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+            file.flush();
             file.close();
-            std::filesystem::remove(temporary, error);
-            return false;
+            written = !file.fail();
         }
+    }
+    if (!written) {
+        std::filesystem::remove(temporary, error);
+        return false;
     }
     std::filesystem::rename(temporary, path, error);
     if (error) {
@@ -81,11 +88,18 @@ bool save_game_data(std::string_view game, std::string_view name, std::string_vi
     return true;
 }
 
+bool save_game_data(std::string_view game, std::string_view name, std::string_view bytes) {
+    if (!valid_name(game) || !valid_name(name) || bytes.size() > game_data_limit) {
+        return false;
+    }
+    return replace_file(entry(game, name), bytes);
+}
+
 std::optional<std::string> load_game_data(std::string_view game, std::string_view name) {
     if (!valid_name(game) || !valid_name(name)) {
         return std::nullopt;
     }
-    return read_bounded(entry(game, name), game_data_limit);
+    return read_file_bounded(entry(game, name), game_data_limit);
 }
 
 bool erase_game_data(std::string_view game, std::string_view name) {
@@ -103,7 +117,7 @@ std::optional<std::string> load_game_asset(std::string_view relative) {
     }
     // Assets are bounded by the gate's per-file limit; allow the largest approved file.
     constexpr std::size_t asset_limit = 64 * 1024 * 1024;
-    return read_bounded(std::filesystem::path(asset_directory()) / std::string(relative), asset_limit);
+    return read_file_bounded(std::filesystem::path(asset_directory()) / std::string(relative), asset_limit);
 }
 
 }  // namespace games

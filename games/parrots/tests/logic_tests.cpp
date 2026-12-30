@@ -120,9 +120,11 @@ int main() {
         std::vector<Bird> flock;
         Layout L;
         const Scene s = table_scene(seed, g.birds, flock, L);
-        const Puzzle p = generate(g, s);
-        CHECK(p.birds == g.birds);
-        if (p.birds != g.birds) continue;
+        const std::optional<Puzzle> made = generate(g, s);
+        CHECK(made.has_value());
+        if (!made) continue;
+        const Puzzle& p = *made;
+        CHECK(p.birds == g.birds && static_cast<int>(p.roles.size()) == g.birds && static_cast<int>(p.claims.size()) == g.birds);
         ++tables;
         const World truth = p.truth();
         int liars = 0, truthful = 0;
@@ -176,7 +178,10 @@ int main() {
         g.question = true;
         g.seed = 5;
         const Scene s = table_scene(5, 8, flock, L);
-        const Puzzle p = generate(g, s);
+        const std::optional<Puzzle> made = generate(g, s);
+        CHECK(made.has_value());
+        if (!made) return 1;
+        const Puzzle& p = *made;
         Script sc(11);
         std::vector<std::string> names = {"Ada", "Bram", "Cleo", "Dot", "Ezra", "Fig", "Gus", "Hattie"};
         std::vector<Manner> manners;

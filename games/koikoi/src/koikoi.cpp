@@ -604,12 +604,31 @@ bool quick_koikoi(const KoiState& s) {
 }
 }  // namespace
 
+// A state the rules can reach: every card once, and the phase tied to what it needs. A card
+// waits for its choice (`pending`) only in the two choose phases, where `choices` are exactly the
+// two field cards of its month; the mover holds a card wherever one is to be played; the round's
+// winner is a seat or none. A save is admitted through this, so no reader of `pending`,
+// `choices` or the mover's hand has anything left to test.
 bool invariant(const KoiState& s) {
     std::array<int, 48> seen{};
     auto mark = [&](const std::vector<int>& v) { for (int c : v) { if (c < 0 || c > 47) return false; ++seen[static_cast<size_t>(c)]; } return true; };
     if (!mark(s.hand[0]) || !mark(s.hand[1]) || !mark(s.captured[0]) || !mark(s.captured[1]) || !mark(s.field) || !mark(s.deck)) return false;
+    const bool choosing = s.phase == Phase::choose_hand || s.phase == Phase::choose_draw;
+    if (choosing != (s.pending >= 0) || s.pending > 47) return false;
     if (s.pending >= 0) ++seen[static_cast<size_t>(s.pending)];
     for (int v : seen) if (v != 1) return false;
+    if (s.turn < 0 || s.turn > 1 || s.round_winner < -1 || s.round_winner > 1) return false;
+    if (choosing) {
+        if (s.drawn_this_turn != (s.phase == Phase::choose_draw)) return false;
+        const std::vector<int> month = matches(s, s.pending);
+        if (month.size() != 2 || s.choices.size() != 2 || s.choices[0] == s.choices[1]) return false;
+        for (int c : s.choices)
+            if (!has(month, c)) return false;
+    } else if (!s.choices.empty()) {
+        return false;
+    }
+    const bool mover_plays = s.phase == Phase::play || s.phase == Phase::decide;
+    if (mover_plays && s.hand[static_cast<size_t>(s.turn)].empty()) return false;
     return true;
 }
 

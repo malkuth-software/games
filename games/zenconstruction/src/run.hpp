@@ -13,10 +13,12 @@
 #include "physics.hpp"
 #include "rocks.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace zc {
@@ -50,6 +52,31 @@ double crane_angle(phys::Vec3 point);     // relative to the chassis, in [-pi, p
 phys::Vec3 crane_reachable(phys::Vec3 point);
 
 enum class Place { bowl, stack, loose, held, flying };
+
+// The most rocks a worksite holds: the first fifty and forty-five refills of ten. The bowl is
+// not refilled past it, so every site the game saves is one its reader admits.
+constexpr int kMaxSiteRocks = 500;
+// The company name: the text box's 28 characters, up to four UTF-8 bytes each.
+constexpr std::size_t kMaxCompanyBytes = 112;
+
+// One worksite as its save holds it, admitted at the reader (admit_site): only values a quiet
+// worksite can have. The rock count is 50 + 10 k within kMaxSiteRocks, every pose is finite,
+// on the ground's extent and of unit orientation, every place is one a quiet site saves (bowl,
+// stack, loose), and every rock index (base, rests, covers) names one of the rocks.
+struct SiteSave {
+    std::uint32_t seed = 0;
+    std::string company;
+    double best = 0;
+    int base = -1;
+    int generated = 0;
+    std::vector<Place> places;
+    std::vector<phys::Pose> poses;
+    std::vector<std::pair<int, int>> rests;
+    std::vector<std::pair<int, int>> covers;
+};
+
+// The site's save text as a SiteSave, or nothing when any field is not a worksite's.
+[[nodiscard]] std::optional<SiteSave> admit_site(const std::string& text);
 
 struct RockState {
     Rock rock;
@@ -139,7 +166,8 @@ public:
 
     // saving: the last quiet arrangement (never a rock in mid-air)
     std::string save() const;
-    [[nodiscard]] bool load(const std::string& text);
+    [[nodiscard]] bool load(const std::string& text);   // admit_site, then load the site
+    void load(const SiteSave& site);
 
     phys::World& world() { return *world_; }
     const phys::World& world() const { return *world_; }
