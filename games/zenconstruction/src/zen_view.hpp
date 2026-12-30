@@ -76,7 +76,12 @@ private:
     std::unique_ptr<Run> run_;
     // The next site, made in the background; its completion arms the clock.
     games::BackgroundResult<std::unique_ptr<Run>> pending_;
-    bool pending_new_ = false;          // the pending site is a new one (else a start-over)
+    // What the pending site is: a new one, a start-over of the current one, the saved site the
+    // view opens with, or a saved site switched to. A saved site's rocks are made on the
+    // worker, like a new site's; the view shows the site when it arrives.
+    enum class PendingSite { new_site, start_over, opened, switched };
+    PendingSite pending_kind_ = PendingSite::new_site;
+    int pending_index_ = -1;            // the saved site that is opening
     std::string last_company_ = "Pebble & Sons";
     bool music_ = true, sound_ = true;
     bool cab_front_ = true, cab_music_ = true, cab_sound_ = true, cab_reduced_ = false;
