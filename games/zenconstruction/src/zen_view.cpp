@@ -74,6 +74,22 @@ std::unique_ptr<Run> make_site(std::uint32_t seed, std::string company, double b
     return run;
 }
 
+// A saved site, admitted at the reader, made on a worker thread: its rocks' shapes and bodies.
+std::unique_ptr<Run> open_site(SiteSave site) {
+    std::unique_ptr<Run> run = std::make_unique<Run>();
+    (*run).load(site);
+    return run;
+}
+
+// A saved site's text, admitted and made on a worker thread; nothing when it is refused.
+std::unique_ptr<Run> open_saved(std::string text) {
+    std::unique_ptr<Run> run = std::make_unique<Run>();
+    if (!(*run).load(text)) {
+        return nullptr;
+    }
+    return run;
+}
+
 std::string centimetres(double metres) {
     char buffer[32];
     std::snprintf(buffer, sizeof buffer, "%.1f cm", metres * 100);
@@ -217,7 +233,7 @@ void ZenView::start_new_site(const std::string& company, std::uint32_t seed) {
     store_current();
     last_company_ = company.empty() ? std::string("Pebble & Sons") : company;
     pending_ = games::BackgroundResult<std::unique_ptr<Run>>(make_site, seed, last_company_, 0.0);
-    pending_new_ = true;
+    pending_kind_ = PendingSite::new_site;
     play("zc_reset", .8f);
     panel_ = Panel::none;
 }
@@ -228,7 +244,7 @@ void ZenView::start_over() {
     }
     pending_ = games::BackgroundResult<std::unique_ptr<Run>>(make_site, (*run_).seed(), (*run_).company(),
                                                              (*run_).best_height());
-    pending_new_ = false;
+    pending_kind_ = PendingSite::start_over;
     run_.reset();
     play("zc_reset", .8f);
 }
@@ -240,13 +256,35 @@ void ZenView::adopt_pending() {
             pending_.wake_when_ready((*timer_).wake());
         return;
     }
-    run_ = pending_.get();
+    std::unique_ptr<Run> arrived = pending_.get();
+    if (pending_kind_ == PendingSite::opened || pending_kind_ == PendingSite::switched) {
+        const bool switched = pending_kind_ == PendingSite::switched;
+        pending_kind_ = PendingSite::new_site;
+        if (!arrived) {
+            // A saved site that does not open: the player starts a new one.
+            seed_entry_ = fresh_seed();
+            name_entry_ = last_company_;
+            panel_ = Panel::new_site;
+            return;
+        }
+        run_ = std::move(arrived);
+        current_ = pending_index_;
+        paint_sign();
+        camera_dirty_ = true;
+        site_.invalidate();
+        hover_rock_ = -1;
+        if (switched) {
+            dirty_save_ = true;
+        }
+        return;
+    }
+    run_ = std::move(arrived);
     SavedSite saved;
     saved.company = (*run_).company();
     saved.seed = (*run_).seed();
     saved.best = (*run_).best_height();
     saved.text = (*run_).save();
-    if (pending_new_ || current_ < 0) {
+    if (pending_kind_ == PendingSite::new_site || current_ < 0) {
         sites_.push_back(saved);
         current_ = static_cast<int>(sites_.size()) - 1;
     } else {
@@ -271,17 +309,12 @@ void ZenView::switch_site(int index) {
         return;
     }
     store_current();
-    std::unique_ptr<Run> run = std::make_unique<Run>();
-    if (!(*run).load(sites_[static_cast<size_t>(index)].text)) {
-        return;
-    }
-    run_ = std::move(run);
-    current_ = index;
-    paint_sign();
-    camera_dirty_ = true;
-    site_.invalidate();
+    // The site's rocks are made on the worker; adopt_pending shows it when it arrives.
+    pending_ = games::BackgroundResult<std::unique_ptr<Run>>(open_saved, sites_[static_cast<size_t>(index)].text);
+    pending_kind_ = PendingSite::switched;
+    pending_index_ = index;
+    run_.reset();
     hover_rock_ = -1;
-    dirty_save_ = true;
     play("zc_click", .5f);
 }
 
@@ -413,10 +446,12 @@ bool ZenView::load() {
     last_company_ = company;
     sites_ = sites;
     current_ = std::clamp(current, 0, static_cast<int>(sites_.size()) - 1);
-    run_ = std::make_unique<Run>();
-    (*run_).load(admitted[static_cast<size_t>(current_)]);
+    // The current site's rocks are made on the worker; the view shows the site when they arrive.
+    pending_ = games::BackgroundResult<std::unique_ptr<Run>>(open_site,
+                                                             std::move(admitted[static_cast<size_t>(current_)]));
+    pending_kind_ = PendingSite::opened;
+    pending_index_ = current_;
     told_controls_ = true;
-    paint_sign();
     return true;
 }
 
