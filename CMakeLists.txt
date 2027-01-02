@@ -40,11 +40,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 # GUI.Forms comes prebuilt, the SDK of the build devkit.toml resolves to, behind the
 # devkit's build guard (cmake/GuiFormsSdk.cmake). The portable core
-# (GAMES_BUILD_APPLICATION=OFF) needs none of it. The loop transport is required: Four
-# Pegs' and Liar's Dice's bar music (src/bar_music.cpp) is built on it.
+# (GAMES_BUILD_APPLICATION=OFF) takes only the STXlib that SDK carries: the save layer
+# (src/game_data) and the games' generator are STXlib's files, paths and random. The
+# loop transport is required: Four Pegs' and Liar's Dice's bar music
+# (src/bar_music.cpp) is built on it.
+include(cmake/GuiFormsSdk.cmake)
 if(GAMES_BUILD_APPLICATION)
-  include(cmake/GuiFormsSdk.cmake)
   games_use_gui_forms_sdk(Application Audio TextMasks AudioLoopTransport)
+else()
+  games_use_stxlib_sdk()
 endif()
 # GUI.Forms on Linux builds against LLVM's libc++ 23 and libc++abi (cp33; owner, 2026-11-15),
 # and an application that links it must use the same C++ library: the harness's
@@ -53,7 +57,7 @@ endif()
 # program also has no native library dependency (owner, 2026-11-15): the toolchain links
 # libc++, libc++abi and libunwind statically, and a tree whose link line would take them
 # shared is refused too. tools/package_linux.py checks the result with readelf and ldd.
-if(GAMES_BUILD_APPLICATION AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   include(CheckCXXSourceCompiles)
   check_cxx_source_compiles([=[
 #include <version>
@@ -79,6 +83,9 @@ int main() { return 0; }
 endif()
 add_library(game_paths src/runtime_paths.cpp src/game_data.cpp)
 target_include_directories(game_paths PUBLIC src)
+# STXlib's files and paths (stxlib::boundary) and its generator and settings
+# (stxlib::algorithms), from the SDK in either build.
+target_link_libraries(game_paths PUBLIC stxlib::boundary stxlib::algorithms)
 add_library(game_rules shared/cards/game.cpp src/storage.cpp src/suite_settings.cpp src/scores.cpp games/sudoku/src/sudoku.cpp shared/puzzles/puzzles.cpp)
 target_include_directories(game_rules PUBLIC src shared/cards shared/puzzles games/sudoku/src)
 target_link_libraries(game_rules PUBLIC game_paths)
@@ -234,7 +241,9 @@ foreach(long_test coverage_engine:37 cube_audio:25 audio:24 cube_saves:16 mowing
         set_tests_properties(${long_name} PROPERTIES COST ${long_cost})
     endif()
 endforeach()
-# The build guard runs once every target exists, and again before every build.
+# The build guard runs once every target exists, and again before every build. It
+# reads GUI.Forms' package, which the portable core does not load (it takes STXlib
+# alone, and compiles nothing of GUI.Forms).
 if(GAMES_BUILD_APPLICATION)
   gui_forms_devkit_build_guard()
 endif()

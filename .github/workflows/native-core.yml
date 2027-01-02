@@ -38,21 +38,17 @@ jobs:
         shell: ${{ matrix.shell }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      # Windows compiles on STXlib's own runtime, not the runner's Visual C++ STL and
-      # Windows SDK, at the GUI.Forms build devkit.toml resolves to: the devkit
-      # harness's pinned Windows tools (suite-setup), then that build's own runtime
-      # and toolchain (gui-forms-sdk, which sets GAMES_TOOLCHAIN_OPTIONS).
+      # The core is built on the STXlib of the GUI.Forms SDK devkit.toml resolves
+      # to, with that build's toolchain on every platform: the devkit harness's
+      # pinned tools (suite-setup), then the SDK, its runtime and toolchain
+      # (gui-forms-sdk, which sets GAMES_TOOLCHAIN_OPTIONS): LLVM 23 and a static
+      # libc++ on Linux, STXlib's own runtime on Windows.
       - uses: ./.github/actions/suite-setup
-        if: runner.os == 'Windows'
       - uses: ./.github/actions/gui-forms-sdk
-        if: runner.os == 'Windows'
         env:
           GH_TOKEN: ${{ github.token }}
         with:
           platform: ${{ matrix.platform }}
-      - name: Install Linux tools
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
       - name: Configure the complete portable game core
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMES_BUILD_APPLICATION=OFF ${GAMES_TOOLCHAIN_OPTIONS:-}
       - name: Build

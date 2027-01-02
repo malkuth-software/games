@@ -14,10 +14,17 @@
 #   games_use_gui_forms_sdk(<component>...)
 #       finds GUIForms at least devkit.toml's minimum with the components, all
 #       required. Call gui_forms_devkit_build_guard() once every target exists.
+#   games_use_stxlib_sdk()
+#       the portable core's: finds only the STXlib the same SDK carries
+#       (lib/cmake/stxlib), which the save layer and the generator are built on
+#       (one source for STXlib, the SDK's; apps inherit one tapeout).
 include_guard(GLOBAL)
 get_filename_component(GAMES_SDK_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
-macro(games_use_gui_forms_sdk)
+# The SDK's setup both uses share: the devkit harness, the Windows runtime
+# check, devkit.toml's floor (GAMES_GUI_FORMS_MINIMUM), the SDK first on the
+# package path and the compile launcher.
+macro(games_prepare_gui_forms_sdk)
   set(GUI_FORMS_DEVKIT_HARNESS_ROOT "" CACHE PATH
       "The devkit's harness directory, holding harness/cmake/DevkitBuildGuard.cmake")
   if(NOT GUI_FORMS_DEVKIT_HARNESS_ROOT)
@@ -57,9 +64,19 @@ macro(games_use_gui_forms_sdk)
   gui_forms_devkit_cache_launcher()
   # Keep the SDK's headers ahead of any other GUI.Forms on the system.
   set(CMAKE_NO_SYSTEM_FROM_IMPORTED ON)
+endmacro()
+
+macro(games_use_gui_forms_sdk)
+  games_prepare_gui_forms_sdk()
   # The SDK carries the text masks (GUI.Forms' CI builds them into every SDK),
   # its fonts (GUIForms_FONT_DIR) and finds STXlib beside itself
   # (find_dependency(stxlib)).
   find_package(GUIForms ${GAMES_GUI_FORMS_MINIMUM} CONFIG REQUIRED COMPONENTS ${ARGN})
   message(STATUS "GUI.Forms: the prebuilt SDK ${GUIForms_DIR}")
+endmacro()
+
+macro(games_use_stxlib_sdk)
+  games_prepare_gui_forms_sdk()
+  find_package(stxlib CONFIG REQUIRED)
+  message(STATUS "STXlib: the prebuilt SDK's ${stxlib_DIR}")
 endmacro()
