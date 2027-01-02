@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <sstream>
+#include <stdexcept>
 
 namespace games::koi {
 
@@ -604,12 +605,39 @@ bool quick_koikoi(const KoiState& s) {
 }
 }  // namespace
 
+// A state the rules can reach: every card once, and the phase tied to what it needs. A card
+// waits for its choice (`pending`, -1 for none) only in the two choose phases, where `choices`
+// are exactly the two field cards of its month; the mover holds a card wherever one is to be
+// played; the round's winner is a seat or none. The opponent is one of opponents(), the round a
+// month (0..11), dealer and mover seats, the phase one of Phase, and the points and calls
+// counts, never below zero. A save is admitted through this, so no reader of `pending`,
+// `choices` or the mover's hand has anything left to test.
 bool invariant(const KoiState& s) {
     std::array<int, 48> seen{};
     auto mark = [&](const std::vector<int>& v) { for (int c : v) { if (c < 0 || c > 47) return false; ++seen[static_cast<size_t>(c)]; } return true; };
     if (!mark(s.hand[0]) || !mark(s.hand[1]) || !mark(s.captured[0]) || !mark(s.captured[1]) || !mark(s.field) || !mark(s.deck)) return false;
+    const bool choosing = s.phase == Phase::choose_hand || s.phase == Phase::choose_draw;
+    if (choosing != (s.pending >= 0) || s.pending < -1 || s.pending > 47) return false;
     if (s.pending >= 0) ++seen[static_cast<size_t>(s.pending)];
     for (int v : seen) if (v != 1) return false;
+    if (s.turn < 0 || s.turn > 1 || s.round_winner < -1 || s.round_winner > 1) return false;
+    if (s.opponent < 0 || s.opponent >= static_cast<int>(opponents().size()) || s.round < 0 || s.round > 11 ||
+        s.dealer < 0 || s.dealer > 1 || static_cast<int>(s.phase) > static_cast<int>(Phase::match_over))
+        return false;
+    for (size_t seat = 0; seat < 2; ++seat)
+        if (s.totals[seat] < 0 || s.koi[seat] < 0 || s.banked[seat] < 0) return false;
+    if (s.round_points < 0) return false;
+    if (choosing) {
+        if (s.drawn_this_turn != (s.phase == Phase::choose_draw)) return false;
+        const std::vector<int> month = matches(s, s.pending);
+        if (month.size() != 2 || s.choices.size() != 2 || s.choices[0] == s.choices[1]) return false;
+        for (int c : s.choices)
+            if (!has(month, c)) return false;
+    } else if (!s.choices.empty()) {
+        return false;
+    }
+    const bool mover_plays = s.phase == Phase::play || s.phase == Phase::decide;
+    if (mover_plays && s.hand[static_cast<size_t>(s.turn)].empty()) return false;
     return true;
 }
 
@@ -649,14 +677,20 @@ bool load(const std::string& text, KoiState& out) {
             const size_t eq = line.find('=');
             if (eq == std::string::npos) continue;
             const std::string k = line.substr(0, eq), v = line.substr(eq + 1);
-            auto pair = [&](std::array<int, 2>& a) { const auto p = parse_list(v); if (p.size() == 2) a = {p[0], p[1]}; };
+            // A value out of its range is kept as written, for invariant to refuse; a pair of any
+            // other length is refused here.
+            auto pair = [&](std::array<int, 2>& a) { const auto p = parse_list(v); if (p.size() != 2) throw std::invalid_argument("pair"); a = {p[0], p[1]}; };
             if (k == "koikoi") tagged = v == "1";
             else if (k == "seed") s.seed = static_cast<std::uint32_t>(std::stoul(v));
-            else if (k == "opponent") s.opponent = std::clamp(std::stoi(v), 0, static_cast<int>(opponents().size()) - 1);
-            else if (k == "round") s.round = std::clamp(std::stoi(v), 0, 11);
-            else if (k == "dealer") s.dealer = std::clamp(std::stoi(v), 0, 1);
-            else if (k == "turn") s.turn = std::clamp(std::stoi(v), 0, 1);
-            else if (k == "phase") s.phase = static_cast<Phase>(std::clamp(std::stoi(v), 0, 6));
+            else if (k == "opponent") s.opponent = std::stoi(v);
+            else if (k == "round") s.round = std::stoi(v);
+            else if (k == "dealer") s.dealer = std::stoi(v);
+            else if (k == "turn") s.turn = std::stoi(v);
+            else if (k == "phase") {
+                const int phase = std::stoi(v);
+                if (phase < 0 || phase > static_cast<int>(Phase::match_over)) return false;
+                s.phase = static_cast<Phase>(phase);
+            }
             else if (k == "hand0") s.hand[0] = parse_list(v);
             else if (k == "hand1") s.hand[1] = parse_list(v);
             else if (k == "cap0") s.captured[0] = parse_list(v);

@@ -357,7 +357,9 @@ void Session::execute(Cmd c) {
     to_.z = from_.z;
     move_t_ = 0;
     move_len_ = .22;
-    sfx("mz_step_0" + std::to_string(1 + rand_int(3)), .45f, .95f + .1f * static_cast<float>(rand01()));
+    const int clip = 1 + rand_int(3);
+    const float rate = .95f + .1f * static_cast<float>(rand01());
+    sfx("mz_step_0" + std::to_string(clip), .45f, rate);
     arrive(arr, walked);
 }
 

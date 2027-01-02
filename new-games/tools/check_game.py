@@ -294,7 +294,9 @@ def check_build(directory: Path, manifest: dict, report: Report) -> None:
         report.fail("cmake was not found; install CMake 3.25 or later")
         return
     build = REPO / ".build" / "new-games" / manifest["id"]
+    # A new game's timing tests run here (cmake/TimingProof.cmake): its code is unproven.
     configure = run(["cmake", "-S", str(directory), "-B", str(build), "-DCMAKE_BUILD_TYPE=Release",
+                     "-DGAMES_TIMING_TESTS=ON",
                      "-D" + manifest["namespace"].upper() + "_KIT_DIR=" + str(kitlib.KIT / "kit")])
     if not report.require(configure.returncode == 0, "configured", "cmake configure failed:\n" + configure.stdout[-1500:] + configure.stderr[-1500:]):
         return

@@ -176,9 +176,13 @@ your own.
 
 A new game's tests must be deterministic and quick: the whole file in a few
 seconds (some of the collection's older solver tests run longer; do not add to
-that). Do not assert on wall-clock time: Rock Stack's timing test failed on a busy machine
-and had to be moved out of the required set. Measure speed with a separate tool
-and report the numbers in `HANDOFF.md`.
+that). Rules and design tests never assert on wall-clock time: a busy machine stretches
+it. A check of speed or cost is a timing test, registered with `games_timing_test`
+(`cmake/TimingProof.cmake`, label `timing`). It runs while the game is new and again
+whenever its compiled code changes; once it passes, `tools/timing_proof.py record`
+writes the game's `timing_proof.json` and the test is skipped until its inputs change.
+`new-games/tools/check_game.py` runs a new game's timing tests. Report the numbers in
+`HANDOFF.md`.
 
 The same tests run on four platforms and three compilers, on runners slower than
 your machine. What has failed there and nowhere else:

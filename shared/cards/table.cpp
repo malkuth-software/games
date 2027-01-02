@@ -1740,7 +1740,7 @@ void Table::action(gf::ButtonBase& button) {
             // The winning line's next step when there is one; otherwise any card that plays.
             const TriPeaksLine plan = tripeaks_solve(game.state, 200000);
             const Move m = plan.solved && !plan.steps.empty() ? Move{plan.steps.front(), 0, 15} : game.hint();
-            selection_ = selected_index_ = -1;
+            drop_selection();
             if (m.from >= 0) {
                 // Marked for the keys too: Enter plays it.
                 selection_ = keyboard_slot_ = m.from;
@@ -1770,7 +1770,7 @@ void Table::action(gf::ButtonBase& button) {
             Move m = plan.solved && !line.empty() && !line.front().draw ? line.front().move
                                                                         : game.hint();
             if (plan.solved && !line.empty() && line.front().draw) {
-                selection_ = selected_index_ = -1;
+                drop_selection();
                 hover_ = keyboard_slot_ = 14;
                 game.message = game.state.kind == Kind::spider
                                    ? "Deal a new row: the winning line goes through the stock."
@@ -1977,6 +1977,19 @@ void Table::finish_drag(const gf::DragTrackerFrame& frame) {
     invalidate(gf::Dirty::paint);
 }
 
+// The hand is dropped: nothing is selected, and a run held by the pointer is put back where it
+// lies. A drag exists only with its selection, so every path that drops the selection while a
+// drag runs (Hint, Enter) ends the drag here.
+void Table::drop_selection() {
+    selection_ = -1;
+    selected_index_ = -1;
+    if (dragging_) {
+        dragging_ = false;
+        pointer_down_ = false;
+        release_pointer_drag();
+    }
+}
+
 // Ends a running pointer drag without its drop (a panel, a deal, a finished game, Escape)
 // and the capture the press took; the caller lays the cards out.
 void Table::release_pointer_drag() {
@@ -2067,8 +2080,7 @@ void Table::select_or_move(int pile, int index) {
             game.message = "Only a run in order can be picked up.";
             sound_play("invalid", sound_);
         }
-        selection_ = -1;
-        selected_index_ = -1;
+        drop_selection();
     }
     invalidate(gf::Dirty::paint);
 }
@@ -2389,7 +2401,7 @@ void Table::key_down(gf::KeyEventArgs& e) {
 }
 // TriPeaks plays at a click: an open card goes to the waste, the stock turns.
 void Table::tripeaks_press(int pile) {
-    selection_ = selected_index_ = -1;
+    drop_selection();
     if (pile == 14) {
         if (game.draw())
             changed("flip");

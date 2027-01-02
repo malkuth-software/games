@@ -124,7 +124,7 @@ int ai_play_deep(const KoiState& s, int samples); // the same with foresight, wh
 int ai_choose(const KoiState& s);              // field card id
 bool ai_koikoi(const KoiState& s);             // call koi-koi?
 
-bool invariant(const KoiState& s);             // all 48 cards accounted for, once each
+bool invariant(const KoiState& s);             // a state the rules can reach (koikoi.cpp); a save is admitted through it
 std::string save(const KoiState& s);
 bool load(const std::string& text, KoiState& s);
 

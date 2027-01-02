@@ -23,6 +23,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <stxlib/random.hpp>
 
 namespace sbx {
 namespace gf = gui_forms;
@@ -90,6 +91,7 @@ private:
     SaveData save_;
     Puzzle puzzle_;
     Actor actor_;
+    stxlib::random::Xoshiro256PlusPlus draws_;  // the sounds' clip and rate variation
     Stage stage_;
     StageState st_;
     LineBank lines_;
@@ -152,6 +154,7 @@ private:
     void flip(int sw);
     void persist();
     void play(const std::string& name, float gain = 1, float rate = 1);
+    [[nodiscard]] int draw_below(int bound);
     void say(const std::string& category);
     void say_text(const std::string& text, bool special = false);
     void mischief(double dt);

@@ -1,6 +1,8 @@
 name: Native game core checks
 # On main the installable build already compiles and runs every one of these tests on
-# all four platforms, so this matrix runs only for pull requests.
+# all four platforms, so this matrix runs only for pull requests. No macOS row: the
+# build host builds every macOS target and a Mac only runs what it built (owner
+# ruling, 2026-12-23), and the application's macOS leg compiles these cores there.
 on:
   # Called by applications.yml, whose "PlaySuite CI summary" job stands for every check
   # of a pull request; run by hand from the Actions tab.
@@ -11,69 +13,48 @@ on:
 permissions:
   contents: read
   actions: read  # tools/test_reuse.py reads earlier runs' results
+# Runners: a Linux x64 job runs on the self-hosted NUC (the label in the org
+# variable LINUX_X64_RUNNER) for a same-repository event, and on GitHub's
+# ubuntu-24.04 for a fork's pull request or while the variable is unset.
+# The CI freeze (org variable CI_FREEZE=1) skips the jobs that never run on the NUC.
 jobs:
   native:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: windows-2022
-            platform: windows-x64
-            shell: bash
-          - runner: macos-15
-            platform: macos-arm64
-            shell: bash
-          - runner: ubuntu-24.04
-            platform: linux-x64
-            shell: bash
-          - runner: ubuntu-24.04-arm
-            platform: linux-arm64
-            shell: bash
-    runs-on: ${{ matrix.runner }}
+        # The CI freeze (org variable CI_FREEZE=1) keeps the Linux x64 entry only,
+        # the one that runs on the self-hosted NUC (runs-on below). No macOS row:
+        # the application's macOS leg, built on the build host, compiles the cores.
+        include: >-
+          ${{ fromJSON(vars.CI_FREEZE == '1'
+          && '[{"runner": "ubuntu-24.04", "platform": "linux-x64", "shell": "bash"}]'
+          || '[{"runner": "windows-2022", "platform": "windows-x64", "shell": "bash"},
+          {"runner": "ubuntu-24.04", "platform": "linux-x64", "shell": "bash"},
+          {"runner": "ubuntu-24.04-arm", "platform": "linux-arm64", "shell": "bash"}]') }}
+    runs-on: ${{ matrix.runner == 'ubuntu-24.04' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.LINUX_X64_RUNNER || matrix.runner }}
     timeout-minutes: 30
     defaults:
       run:
         shell: ${{ matrix.shell }}
     steps:
-      - uses: actions/checkout@v4
-      # The pinned template_harness (harness.lock) at ./template_harness.
-      - uses: ./.github/actions/harness-checkout
-      - uses: actions/setup-python@v5
-        if: runner.os == 'Windows'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The core is built on the STXlib of the GUI.Forms SDK devkit.toml resolves
+      # to, with that build's toolchain on every platform: the devkit harness's
+      # pinned tools (suite-setup), then the SDK, its runtime and toolchain
+      # (gui-forms-sdk, which sets GAMES_TOOLCHAIN_OPTIONS): LLVM 23 and a static
+      # libc++ on Linux, STXlib's own runtime on Windows.
+      - uses: ./.github/actions/suite-setup
+      - uses: ./.github/actions/gui-forms-sdk
+        env:
+          GH_TOKEN: ${{ github.token }}
         with:
-          python-version: '3.14'
-      # The Windows tools the harness pins (harness/windows_toolchain.json: LLVM
-      # 23.1.7's, CMake's, Ninja's and ccache's own release archives), checked by
-      # sha256 and put on PATH; the steps run on the runner's Git Bash.
-      - name: Restore the pinned Windows tools
-        if: runner.os == 'Windows'
-        uses: ./template_harness/.github/actions/windows-tools
-      # GUI.Forms' own-runtime tools for the Windows build.
-      - uses: ./.github/actions/gui-forms-checkout
-        if: runner.os == 'Windows'
-      # Name the compiler: CMake would otherwise find the runner's C:\mingw64 gcc first.
-      - name: Select Windows compiler
-        if: runner.os == 'Windows'
-        run: |
-          echo "CC=clang" >> "$GITHUB_ENV"
-          echo "CXX=clang++" >> "$GITHUB_ENV"
-      # Windows compiles on STXlib's own runtime, not the runner's Visual C++
-      # STL and Windows SDK (.github/actions/windows-own-runtime).
-      - name: Build the own Windows runtime
-        if: runner.os == 'Windows'
-        uses: ./.github/actions/windows-own-runtime
-      - name: Install macOS tools
-        if: runner.os == 'macOS'
-        run: brew install ninja
-      - name: Install Linux tools
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y ninja-build
+          platform: ${{ matrix.platform }}
       - name: Configure the complete portable game core
-        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMES_BUILD_APPLICATION=OFF ${WINDOWS_TOOLCHAIN_OPTIONS:-}
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGAMES_BUILD_APPLICATION=OFF ${GAMES_TOOLCHAIN_OPTIONS:-}
       - name: Build
         run: cmake --build build --parallel 4
       # The build read only the own runtime: its #include search list, every
       # link command and link map, and every program's and DLL's imports.
       - name: Prove the Windows build read only the own runtime
         if: runner.os == 'Windows'
-        run: python gui_forms/tools/own_runtime.py evidence --build build --dlls build
+        run: python -B .ci/gui_forms-tools/tools/own_runtime.py evidence --build build --dlls build

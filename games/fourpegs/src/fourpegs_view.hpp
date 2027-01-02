@@ -23,6 +23,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <stxlib/random.hpp>
 
 namespace fp {
 namespace gf = gui_forms;
@@ -88,6 +89,7 @@ private:
     SaveData save_;
     Board board_;
     VillainActor actor_;
+    stxlib::random::Xoshiro256PlusPlus draws_;  // the sounds' clip and rate variation
     Lair lair_;
     LairState st_;
     Canvas frame_;
@@ -176,6 +178,7 @@ private:
     void draw_gameover();
     void persist();
     void play(const std::string& name, float gain = 1, float rate = 1);
+    [[nodiscard]] int draw_below(int bound);
     void action(const std::string& id);
     void open(Panel p);
     void layout_buttons();

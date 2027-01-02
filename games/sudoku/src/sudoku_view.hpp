@@ -37,6 +37,7 @@ class SudokuView final : public gf::Control, public CommandSource {
     std::unique_ptr<gf::Timer> timer_;
     std::future<Sudoku> generation_;
     gf::Rect board_{}, popup_{};
+    bool save_failed_ = false;   // the last save was not written: shown as a pill until one is
     double cell_ = 50;
     int selected_ = 0, hover_ = -1, digit_ = 1, panel_ = 0, difficulty_ = 0;
     bool notes_ = false, busy_ = false, keyboard_ = false;

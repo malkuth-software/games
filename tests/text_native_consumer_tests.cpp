@@ -26,13 +26,13 @@ std::vector<std::byte> read_font(const std::filesystem::path& path) {
 }
 struct Fixture final {
     gui_forms::TextMaskService service{};
-    gui_forms::EncodedFontLease fonts{};
+    gui_forms::TextMaskFontBank fonts{};
     std::unique_ptr<gui_forms::TextMaskSession> session{};
     std::unique_ptr<games::TextRequests> requests{};
     explicit Fixture(const std::filesystem::path& directory) {
         const std::vector<std::byte> carlito = read_font(directory / "Carlito-Regular.ttf");
         const std::vector<std::byte> cousine = read_font(directory / "Cousine-Regular.ttf");
-        const std::array<gui_forms::PreparedFontSource, 2> sources{{{.encoded = carlito}, {.encoded = cousine}}};
+        const std::array<gui_forms::TextMaskFontSource, 2> sources{{{.encoded = carlito}, {.encoded = cousine}}};
         gui_forms::TextMaskResult result = service.create_font_bank(sources, fonts);
         require(result.status == TextMaskStatus::success, "Register approved encoded font bank");
         result = service.open_session(nullptr, session);

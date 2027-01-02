@@ -1,8 +1,8 @@
 #include "save.hpp"
+#include "game_data.hpp"
 
 #include <algorithm>
 #include <cstdio>
-#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -71,6 +71,30 @@ std::string serialize(const Ledger& l) {
     std::string body = o.str();
     return std::string(kMagic) + "\n" + body + "check=" + std::to_string(fnv(body)) + "\n";
 }
+
+namespace {
+// The round's standing bid, its bidder and its history, as play makes them: no bid means no
+// bidder and no history; a bid is a legal one of 2..6 within the dice on the table, made by a
+// seat with dice that is not the mover, and the history is the round's raises in order from
+// seats with dice, each beating the last, ending in the standing bid by its bidder. Called with
+// players, counts, dice and turn already admitted.
+bool round_admitted(const Match& m) {
+    if (m.bid.none()) {
+        return m.bid.qty == 0 && m.bid.face == 0 && m.bidder == -1 && m.history.empty();
+    }
+    if (m.bid.face < 2 || m.bid.face > 6 || m.bid.qty > m.total_dice()) return false;
+    if (m.bidder < 0 || m.bidder >= m.players || m.bidder == m.turn || !m.alive(m.bidder)) return false;
+    if (m.history.empty()) return false;
+    Bid previous;
+    for (const BidRec& h : m.history) {
+        if (h.who < 0 || h.who >= m.players || !m.alive(h.who)) return false;
+        if (!beats(h.bid, previous) || h.bid.qty > m.total_dice()) return false;
+        previous = h.bid;
+    }
+    const BidRec& last = m.history.back();
+    return last.who == m.bidder && last.bid.qty == m.bid.qty && last.bid.face == m.bid.face;
+}
+}  // namespace
 
 bool parse(const std::string& all, Ledger& out) {
     const std::string head = std::string(kMagic) + "\n";
@@ -141,6 +165,9 @@ bool parse(const std::string& all, Ledger& out) {
                 for (int v : m.dice[static_cast<size_t>(p)]) ok = ok && v >= 1 && v <= 6;
             }
             for (int s : l.wager.seats) ok = ok && s >= 0 && s < 32;
+            // the mover has dice; the round's bids are a reachable sequence of raises
+            ok = ok && m.alive(m.turn);
+            if (ok) ok = round_admitted(m);
             l.in_match = ok;
         }
     } catch (...) {
@@ -150,25 +177,14 @@ bool parse(const std::string& all, Ledger& out) {
     return true;
 }
 
-bool save_ledger(const std::string& path, const Ledger& l) {
-    std::error_code ec;
-    std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
-    {
-        std::ofstream f(path + ".tmp", std::ios::binary | std::ios::trunc);
-        if (!f) return false;
-        f << serialize(l);
-        if (!f) return false;
-    }
-    std::filesystem::rename(path + ".tmp", path, ec);
-    return !ec;
+bool save_ledger(const stxlib::Path& path, const Ledger& l) {
+    return ::games::replace_file(path, serialize(l));   // the suite's one save writer
 }
 
-bool load_ledger(const std::string& path, Ledger& l) {
-    std::ifstream f(path, std::ios::binary);
-    if (!f) return false;
-    std::stringstream ss;
-    ss << f.rdbuf();
-    return parse(ss.str(), l);
+bool load_ledger(const stxlib::Path& path, Ledger& l) {
+    const std::optional<std::string> read = ::games::read_file_bounded(path, 65536);
+    if (!read) return false;
+    return parse(*read, l);
 }
 
 }  // namespace ld

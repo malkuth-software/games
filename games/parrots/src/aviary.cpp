@@ -923,6 +923,7 @@ void Aviary::resize(int w, int h, int top_band, int bottom) {
     top_ = top_band;
     bottom_ = bottom;
     r.resize(w, h);
+    drawn_ = Drawing{};   // the boxes were of the old raster; the next frame is drawn whole
     frame_camera();
     if (still_ok_ && still_w_ > 0 && still_h_ > 0) {
         // the old picture stretched to the new size, nearest texel, until the size settles
@@ -980,6 +981,7 @@ void Aviary::set(const Layout& layout, int look, std::uint64_t seed) {
     built_.reset();
     still_ok_ = false;
     stale_frames_ = -1;
+    drawn_ = Drawing{};
 }
 
 struct Aviary::Built {
@@ -1290,7 +1292,7 @@ void Aviary::rasterise(const Builder& B) {
     still_w_ = r.W;
     still_h_ = r.H;
     still_ok_ = true;
-    birds_whole_ = false;
+    drawn_ = Drawing{};
 }
 
 Aviary::Drawn Aviary::bird_box(const BirdPose& b) const {
@@ -1324,7 +1326,7 @@ bool Aviary::render(const AviaryState& s, double t) {
     }
     if (!still_ok_) {
         draw_still();
-        birds_whole_ = false;
+        drawn_ = Drawing{};
     }
     // each bird's look, and the birds that changed since the last frame
     const size_t n = s.birds.size();
@@ -1344,11 +1346,11 @@ bool Aviary::render(const AviaryState& s, double t) {
         now[i].key = key;
     }
     int rx0 = r.W, ry0 = r.H, rx1 = 0, ry1 = 0;
-    bool whole = !birds_whole_ || drawn_.size() != n;
+    const bool whole = !drawn_.whole || drawn_.birds.size() != n;
     if (!whole)
         for (size_t i = 0; i < n; ++i)
-            if (now[i].key != drawn_[i].key) {
-                for (const Drawn& d : {drawn_[i], now[i]}) {
+            if (now[i].key != drawn_.birds[i].key) {
+                for (const Drawn& d : {drawn_.birds[i], now[i]}) {
                     rx0 = std::min(rx0, d.x0);
                     ry0 = std::min(ry0, d.y0);
                     rx1 = std::max(rx1, d.x1);
@@ -1383,8 +1385,8 @@ bool Aviary::render(const AviaryState& s, double t) {
     }
     r.light.sun_col = sun;
     r.light.amb_col = amb;
-    drawn_ = std::move(now);
-    birds_whole_ = true;
+    drawn_.birds = std::move(now);
+    drawn_.whole = true;
     return true;
 }
 

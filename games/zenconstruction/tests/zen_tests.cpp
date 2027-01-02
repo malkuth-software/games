@@ -36,6 +36,37 @@ int count_in(const zc::Run& run, zc::Place place) {
     return n;
 }
 
+// The save text with one line replaced: the line that starts with `key`, its fields split at
+// commas, field `field` (0 is the key and the first value) set to `value`.
+std::string with_field(const std::string& text, const std::string& key, size_t field, const std::string& value) {
+    const size_t start = text.find(key);
+    if (start == std::string::npos) {
+        return text;
+    }
+    const size_t end = text.find('\n', start);
+    std::vector<std::string> parts;
+    std::string part;
+    const std::string line = text.substr(start, end - start);
+    size_t from = 0;
+    while (true) {
+        const size_t comma = line.find(',', from);
+        if (comma == std::string::npos) {
+            parts.push_back(line.substr(from));
+            break;
+        }
+        parts.push_back(line.substr(from, comma - from));
+        from = comma + 1;
+    }
+    if (field < parts.size()) {
+        parts[field] = field == 0 ? key + value : value;
+    }
+    std::string joined;
+    for (size_t i = 0; i < parts.size(); i += 1) {
+        joined += (i ? "," : "") + parts[i];
+    }
+    return text.substr(0, start) + joined + text.substr(end);
+}
+
 void step_frames(zc::Run& run, int frames) {
     const zc::CraneInput idle;
     for (int f = 0; f < frames; f += 1) {
@@ -186,6 +217,45 @@ int main() {
         }
         report("save and load: the same arrangement, standing still", same && moved == 0 && copy.stack_count() == run.stack_count(),
                format("round trip %.0f; moved %.1e mm; stack %.0f", same ? 1 : 0, moved * 1000, copy.stack_count()));
+    }
+    // Save admission, the class: a site's save is admitted only with values a worksite can hold.
+    // Every mutation below is a field no quiet worksite writes; each must be refused, and the
+    // unmutated save (the negative control) must be admitted.
+    {
+        const std::string text = run.save();
+        const bool control = zc::admit_site(text).has_value();
+        struct Crafted {
+            const char* name;
+            std::string text;
+        };
+        const std::vector<Crafted> crafted = {
+            {"a rock count past the ceiling", with_field(text, "generated=", 0, "100000")},
+            {"a rock count no refill makes", with_field(text, "generated=", 0, "55")},
+            {"a NaN position", with_field(text, "rock=0,", 2, "nan")},
+            {"an infinite position", with_field(text, "rock=0,", 3, "inf")},
+            {"a position off the ground", with_field(text, "rock=0,", 2, "1e300")},
+            {"a NaN orientation", with_field(text, "rock=0,", 5, "nan")},
+            {"an orientation not of unit length", with_field(text, "rock=0,", 5, "0.25")},
+            {"a held rock", with_field(text, "rock=0,", 1, "held")},
+            {"a flying rock", with_field(text, "rock=0,", 1, "flying")},
+            {"a rock out of order", with_field(text, "rock=0,", 0, "7")},
+            {"a NaN best height", with_field(text, "best=", 0, "nan")},
+            {"a base below none", with_field(text, "base=", 0, "-5")},
+            {"a seed that is not a number", with_field(text, "seed=", 0, "12x")},
+            {"a company past the text box", with_field(text, "company=", 0, std::string(400, 'x'))},
+            {"a rest naming no rock", text + "rests=0,9999\n"},
+            {"a cover naming no rock", text + "covers=-1,0\n"},
+        };
+        int admitted = 0;
+        std::string which;
+        for (size_t i = 0; i < crafted.size(); i += 1) {
+            if (crafted[i].text == text || zc::admit_site(crafted[i].text).has_value()) {
+                admitted += 1;
+                which += std::string(" ") + crafted[i].name + ";";
+            }
+        }
+        report("save admission: a site save holding what no worksite holds is refused", control && admitted == 0,
+               format("control admitted %.0f; crafted admitted %.0f", control ? 1 : 0, admitted) + which);
     }
     // a collapse: a rock let go well off the top topples off and flies back to the bowl
     {

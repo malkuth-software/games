@@ -28,6 +28,7 @@ leave deliberate memory corruption as the remaining route, which review covers.
 import argparse
 import importlib.util
 import json
+import os
 import re
 import subprocess
 import sys
@@ -311,10 +312,27 @@ def game_objects(build):
         for obj in directory.rglob("*.o*"):
             if obj.suffix not in (".o", ".obj"):
                 continue
-            match = re.search(r"[/\\]games[/\\]([a-z0-9_]+)[/\\]", str(obj))
-            if match:
-                result.setdefault(match.group(1), []).append(obj)
+            game = game_of(source_path_of(obj.relative_to(directory)))
+            if game:
+                result.setdefault(game, []).append(obj)
     return result
+
+
+def source_path_of(mirrored):
+    """The source path, from the repository root, an object's path under its
+    CMakeFiles/<target>.dir mirrors. CMake mirrors a source below the source
+    directory from there, and any other by its whole absolute path (a build
+    whose source directory is a link to the checkout, as the macOS build's
+    /tmp/macos-nuc/src is): the checkout's own path is not a game's."""
+    parts = mirrored.parts
+    roots = {ROOT, ROOT.resolve()}
+    if os.environ.get("GAMES_ROOT"):
+        roots |= {Path(os.environ["GAMES_ROOT"]), Path(os.environ["GAMES_ROOT"]).resolve()}
+    for root in roots:
+        prefix = root.parts[1:] if root.is_absolute() else root.parts
+        if prefix and parts[:len(prefix)] == prefix:
+            return Path(*parts[len(prefix):])
+    return mirrored
 
 
 def normalise(name, macho):

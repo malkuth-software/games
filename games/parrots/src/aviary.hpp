@@ -71,8 +71,14 @@ private:
     // What each bird looked like when last drawn, and where: a frame draws again only the
     // birds that changed, and those they overlap, over the still put back beneath them.
     struct Drawn { std::uint64_t key = 0; int x0 = 0, y0 = 0, x1 = 0, y1 = 0; };
-    std::vector<Drawn> drawn_;
-    bool birds_whole_ = false;   // the buffers hold the still and every bird as last drawn
+    // What the renderer's buffers hold, in that raster's coordinates. It has one owner and is
+    // replaced as a unit, emptied whenever the buffers or the still under them are replaced
+    // (resize, a redrawn still), so no frame trusts boxes from a raster it no longer has.
+    struct Drawing {
+        std::vector<Drawn> birds;
+        bool whole = false;   // the buffers hold the still and every bird as last drawn
+    };
+    Drawing drawn_;
     Drawn bird_box(const BirdPose& b) const;
     // the still part's textures and geometry, kept for the table: a new size only draws it again
     struct Built;

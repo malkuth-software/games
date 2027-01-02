@@ -95,7 +95,11 @@ void paint_flower(Canvas& c, R& g, double& size) {
     for (int hh = 0; hh < heads; ++hh) {
         const double hx = 16 + (heads > 1 ? (hh - (heads - 1) * .5) * 6 + g.in(-1.5, 1.5) : 0), hy = g.in(5, 12) + (hh % 2) * 3;
         c.begin(); c.move(16, 32); c.quad((16 + hx) / 2 + g.in(-2, 2), (32 + hy) / 2, hx, hy + 2); c.stroke(stem, 1.3);
-        if (g.uni() < .6) { c.fill_ellipse(16 + g.in(-4, 4), g.in(22, 28), 3, 1.3, shade(stem, 1.1f)); }
+        if (g.uni() < .6) {
+            const double leaf_x = 16 + g.in(-4, 4);
+            const double leaf_y = g.in(22, 28);
+            c.fill_ellipse(leaf_x, leaf_y, 3, 1.3, shade(stem, 1.1f));
+        }
         const double pr = type == 3 ? 1.6 : g.in(2.2, 4.2);
         switch (type) {
             case 0: case 4: {  // radial petals / cup
@@ -324,14 +328,20 @@ void build_oak(TreeModel& t, R& g) {
     for (int k = 0; k < limbs; ++k) {
         const double a = a0 + k * 2 * M_PI / limbs + g.in(-.4, .4), el = g.in(.7, 1.15), L = g.in(.32, .5);
         const V3 mid = top + polar(a, el) * (L * .55);
-        const V3 end = mid + polar(a + g.in(-.4, .4), el - g.in(.05, .35)) * (L * .5);
+        const double end_turn = a + g.in(-.4, .4);
+        const double end_rise = el - g.in(.05, .35);
+        const V3 end = mid + polar(end_turn, end_rise) * (L * .5);
         add_limb(t.wood, top, mid, tr * .62, tr * .42, 5, kWhite, kWhite);
         add_limb(t.wood, mid, end, tr * .42, tr * .2, 4, kWhite, kWhite);
         const double cr = g.in(.22, .3);
-        add_clump(t.leaf, t.snow, g, end + V3{0, 0, cr * .3}, cr * g.in(1, 1.2), cr * g.in(.9, 1.1), cr * .78, .4, heart, jitter_col(g, .07));
+        const double clump_x = cr * g.in(1, 1.2);
+        const double clump_y = cr * g.in(.9, 1.1);
+        const Col clump_col = jitter_col(g, .07);
+        add_clump(t.leaf, t.snow, g, end + V3{0, 0, cr * .3}, clump_x, clump_y, cr * .78, .4, heart, clump_col);
         if (g.uni() < .65) add_clump(t.leaf, t.snow, g, mid + V3{0, 0, cr * .5}, cr * .82, cr * .78, cr * .66, .4, heart, jitter_col(g, .07));
     }
-    add_clump(t.leaf, t.snow, g, top + V3{g.in(-.05, .05), g.in(-.05, .05), g.in(.3, .38)}, .3, .28, .24, .35, heart, jitter_col(g, .05));
+    const V3 crown = top + V3{g.in(-.05, .05), g.in(-.05, .05), g.in(.3, .38)};
+    add_clump(t.leaf, t.snow, g, crown, .3, .28, .24, .35, heart, jitter_col(g, .05));
 }
 
 // Beech, lime and maple: a clean trunk under a dense oval (beech) or round
@@ -355,7 +365,8 @@ void build_dome(TreeModel& t, R& g, bool round) {
         const double a = a0 + k * 2.39996 + g.in(-.3, .3), e = std::asin(g.in(-.45, .92));
         const V3 at{heart.x + std::cos(e) * std::cos(a) * ax * .66, heart.y + std::cos(e) * std::sin(a) * ax * .66, heart.z + std::sin(e) * az * .62};
         const double cr = g.in(.18, .25);
-        add_clump(t.leaf, t.snow, g, at, cr * g.in(1, 1.15), cr, cr * .85, .4, heart, jitter_col(g, .08));
+        const double clump_x = cr * g.in(1, 1.15);
+        add_clump(t.leaf, t.snow, g, at, clump_x, cr, cr * .85, .4, heart, jitter_col(g, .08));
     }
 }
 
@@ -366,7 +377,7 @@ void build_birch(TreeModel& t, R& g) {
     const double a0 = g.in(0, 2 * M_PI);
     for (int s = 0; s < stems; ++s) {
         const double a = a0 + s * 2 * M_PI / stems + g.in(-.4, .4);
-        const double lean = stems > 1 ? g.in(.12, .3) : g.in(0, .12), H = g.in(1.0, 1.35) * (s ? g.in(.75, .92) : 1);
+        const double lean = stems > 1 ? g.in(.12, .3) : g.in(0, .12), height = g.in(1.0, 1.35), H = height * (s ? g.in(.75, .92) : 1);
         V3 pts[4];
         pts[0] = {std::cos(a) * .03 * (stems > 1), std::sin(a) * .03 * (stems > 1), -.04};
         for (int k = 1; k < 4; ++k) {
@@ -383,7 +394,8 @@ void build_birch(TreeModel& t, R& g) {
             const int i = std::min(2, static_cast<int>(seg));
             const V3 on = pts[i] + (pts[i + 1] - pts[i]) * (seg - i);
             const double side = a + k * 2.39996 + g.in(-.5, .5), off = g.in(.06, .14) * (1.25 - .6 * f), cr = g.in(.09, .13) * (1.2 - .4 * f);
-            add_clump(t.leaf, t.snow, g, on + V3{std::cos(side) * off, std::sin(side) * off, -cr * .5}, cr, cr * g.in(.8, 1), cr * 1.3, .5, heart, jitter_col(g, .09), 6, 3);
+            const double clump_y = cr * g.in(.8, 1);
+            add_clump(t.leaf, t.snow, g, on + V3{std::cos(side) * off, std::sin(side) * off, -cr * .5}, cr, clump_y, cr * 1.3, .5, heart, jitter_col(g, .09), 6, 3);
         }
         add_clump(t.leaf, t.snow, g, pts[3] + V3{0, 0, .03}, .09, .085, .13, .4, heart, jitter_col(g, .06), 6, 4);
     }
@@ -399,7 +411,10 @@ void build_poplar(TreeModel& t, R& g) {
         const double f = (k + .5) / n;
         const double r = std::max(.06, wide * std::pow(std::sin(M_PI * std::min(.97, .12 + f * .9)), .7));
         const V3 at{g.in(-.03, .03), g.in(-.03, .03), .22 + f * (H - .34)};
-        add_clump(t.leaf, t.snow, g, at, r * g.in(.9, 1.1), r * g.in(.85, 1.05), r * 1.55, .3, heart, jitter_col(g, .06), 7, 4);
+        const double clump_x = r * g.in(.9, 1.1);
+        const double clump_y = r * g.in(.85, 1.05);
+        const Col clump_col = jitter_col(g, .06);
+        add_clump(t.leaf, t.snow, g, at, clump_x, clump_y, r * 1.55, .3, heart, clump_col, 7, 4);
     }
 }
 
@@ -410,14 +425,18 @@ void build_willow(TreeModel& t, R& g) {
     const V3 top = polar(a, g.in(.12, .28)) * bole;
     add_limb(t.wood, {0, 0, -.05}, top, tr * 1.3, tr, 6, kBarkLow, kWhite);
     const int limbs = 2 + g.below(2);
-    for (int k = 0; k < limbs; ++k)
-        add_limb(t.wood, top, top + polar(a + k * 2.4, g.in(.35, .7)) * g.in(.24, .32), tr * .6, tr * .3, 5, kWhite, kWhite);
+    for (int k = 0; k < limbs; ++k) {
+        const double rise = g.in(.35, .7);
+        const double reach = g.in(.24, .32);
+        add_limb(t.wood, top, top + polar(a + k * 2.4, rise) * reach, tr * .6, tr * .3, 5, kWhite, kWhite);
+    }
     const V3 heart = top + V3{0, 0, .3};
     const double R0 = g.in(.38, .46);
     for (int k = 0; k < 5; ++k) {
         const double b = k * 2 * M_PI / 5 + g.in(-.3, .3), d = k ? R0 * .42 : 0;
         const double cr = k ? g.in(.2, .25) : .26;
-        add_clump(t.leaf, t.snow, g, heart + V3{std::cos(b) * d, std::sin(b) * d, k ? g.in(-.04, .04) : .1}, cr * 1.1, cr, cr * .8, .3, heart, jitter_col(g, .05));
+        const V3 at = heart + V3{std::cos(b) * d, std::sin(b) * d, k ? g.in(-.04, .04) : .1};
+        add_clump(t.leaf, t.snow, g, at, cr * 1.1, cr, cr * .8, .3, heart, jitter_col(g, .05));
     }
     // strands: narrow hanging blades around the head, each its own length
     const int N = 20;
@@ -452,8 +471,10 @@ void build_rowan(TreeModel& t, R& g) {
         const double a = a0 + s * 2.2;
         V3 pts[3];
         pts[0] = {0, 0, -.04};
-        pts[1] = pts[0] + polar(a + g.in(-.4, .4), g.in(.1, .32)) * g.in(.22, .3);
-        pts[2] = pts[1] + polar(a + g.in(-.6, .6), g.in(0, .35)) * g.in(.22, .3);
+        const double turn1 = a + g.in(-.4, .4), rise1 = g.in(.1, .32), reach1 = g.in(.22, .3);
+        pts[1] = pts[0] + polar(turn1, rise1) * reach1;
+        const double turn2 = a + g.in(-.6, .6), rise2 = g.in(0, .35), reach2 = g.in(.22, .3);
+        pts[2] = pts[1] + polar(turn2, rise2) * reach2;
         add_stem(t.wood, pts, 3, .04, .016, 5, kBarkLow, kWhite);
         tops.push_back(pts[2]);
     }
@@ -489,7 +510,9 @@ void build_spire(TreeModel& t, R& g, bool fir) {
         const double r = std::max(.07, R0 * std::pow(1 - f * .93, fir ? .8 : .95) * g.in(.88, 1.08));
         const double th = (H - z0) / n * (fir ? 2.1 : 2.5);
         const double droop = fir ? g.in(.06, .18) : g.in(.38, .58) * (1.1 - .4 * f);
-        add_tier(t.leaf, t.snow, g, {g.in(-.01, .01), g.in(-.01, .01), z}, r, th, droop, 7, g.in(0, 2 * M_PI), fir ? .5 : 1.0, scol(col, .9 + .1 * f));
+        const V3 at{g.in(-.01, .01), g.in(-.01, .01), z};
+        const double turn = g.in(0, 2 * M_PI);
+        add_tier(t.leaf, t.snow, g, at, r, th, droop, 7, turn, fir ? .5 : 1.0, scol(col, .9 + .1 * f));
     }
     add_tier(t.leaf, t.snow, g, {0, 0, H - (fir ? .22 : .3)}, .055, fir ? .2 : .3, 0, 4, 0, .3, kWhite);
 }
@@ -510,15 +533,18 @@ void build_pine(TreeModel& t, R& g) {
         const double seg = f * 3;
         const int i = std::min(2, static_cast<int>(seg));
         const V3 from = pts[i] + (pts[i + 1] - pts[i]) * (seg - i);
-        const V3 end = from + polar(a0 + k * 2.39996 + g.in(-.4, .4), g.in(.75, 1.2)) * (g.in(.16, .3) * (1.3 - f));
+        const double turn = a0 + k * 2.39996 + g.in(-.4, .4), rise = g.in(.75, 1.2), reach = g.in(.16, .3) * (1.3 - f);
+        const V3 end = from + polar(turn, rise) * reach;
         add_limb(t.wood, from, end, .024, .011, 4, kWhite, kWhite);
         const double cr = g.in(.17, .25);
-        add_clump(t.leaf, t.snow, g, end + V3{0, 0, .05}, cr * g.in(1, 1.2), cr, cr * .52, .32, heart, jitter_col(g, .06));
+        const double clump_x = cr * g.in(1, 1.2);
+        add_clump(t.leaf, t.snow, g, end + V3{0, 0, .05}, clump_x, cr, cr * .52, .32, heart, jitter_col(g, .06));
     }
     add_clump(t.leaf, t.snow, g, pts[3] + V3{0, 0, .06}, .2, .18, .11, .3, heart, jitter_col(g, .05));
     if (g.uni() < .6) {  // a dead stub lower down
         const V3 from = pts[1] + (pts[2] - pts[1]) * g.in(0, .8);
-        add_limb(t.wood, from, from + polar(g.in(0, 2 * M_PI), g.in(1.1, 1.5)) * g.in(.08, .15), .016, .006, 3, kWhite, kWhite);
+        const double turn = g.in(0, 2 * M_PI), rise = g.in(1.1, 1.5), reach = g.in(.08, .15);
+        add_limb(t.wood, from, from + polar(turn, rise) * reach, .016, .006, 3, kWhite, kWhite);
     }
 }
 
@@ -535,7 +561,9 @@ void build_larch(TreeModel& t, R& g) {
         const double z = z0 + (H - z0 - .12) * f;
         const double r = std::max(.07, .42 * std::pow(1 - f * .9, 1.1) * g.in(.8, 1.12));
         const double gap = (H - z0) / n;
-        add_tier(t.leaf, t.snow, g, tip * (z / H) + V3{0, 0, -gap * .2}, r, gap * g.in(1.0, 1.25), g.in(.15, .3), 6 + g.below(2), g.in(0, 2 * M_PI), 1.0, kWhite, .5);
+        const double tier_height = gap * g.in(1.0, 1.25), droop = g.in(.15, .3), turn = g.in(0, 2 * M_PI);
+        const int spokes = 6 + g.below(2);
+        add_tier(t.leaf, t.snow, g, tip * (z / H) + V3{0, 0, -gap * .2}, r, tier_height, droop, spokes, turn, 1.0, kWhite, .5);
     }
 }
 
@@ -559,7 +587,8 @@ void build_stone_pine(TreeModel& t, R& g) {
         const double f = g.in(.25, 1.0);
         const V3 on = f < .5 ? pts[0] + (pts[1] - pts[0]) * (f * 2) : pts[1] + (pts[2] - pts[1]) * (f * 2 - 1);
         const double cr = g.in(.15, .22);
-        add_clump(t.leaf, t.snow, g, on + V3{g.in(.02, .22), g.in(-.12, .12), g.in(.0, .06)}, cr * 1.15, cr * .85, cr * .6, .35, heart, jitter_col(g, .06));
+        const V3 at = on + V3{g.in(.02, .22), g.in(-.12, .12), g.in(.0, .06)};
+        add_clump(t.leaf, t.snow, g, at, cr * 1.15, cr * .85, cr * .6, .35, heart, jitter_col(g, .06));
     }
 }
 
@@ -571,8 +600,10 @@ void build_juniper(TreeModel& t, R& g) {
         const double a = s * 2 * M_PI / stems + g.in(-.4, .4);
         V3 pts[3];
         pts[0] = {0, 0, -.03};
-        pts[1] = pts[0] + polar(a, g.in(.45, .9)) * g.in(.14, .24);
-        pts[2] = pts[1] + polar(a + g.in(-.5, .5), g.in(.3, 1.0)) * g.in(.12, .22);
+        const double rise1 = g.in(.45, .9), reach1 = g.in(.14, .24);
+        pts[1] = pts[0] + polar(a, rise1) * reach1;
+        const double turn2 = a + g.in(-.5, .5), rise2 = g.in(.3, 1.0), reach2 = g.in(.12, .22);
+        pts[2] = pts[1] + polar(turn2, rise2) * reach2;
         add_stem(t.wood, pts, 3, .03, .012, 4, kBarkLow, kWhite);
         const double cr = g.in(.1, .15);
         add_clump(t.leaf, t.snow, g, pts[2], cr * 1.1, cr, cr * .85, .45, heart, jitter_col(g, .07), 6, 4);
@@ -595,9 +626,13 @@ void build_snag(TreeModel& t, R& g) {
         const int i = std::min(2, static_cast<int>(seg));
         const V3 from = pts[i] + (pts[i + 1] - pts[i]) * (seg - i);
         const double a = g.in(0, 2 * M_PI);
-        const V3 end = from + polar(a, g.in(.55, 1.25)) * g.in(.14, .32);
+        const double rise = g.in(.55, 1.25), reach = g.in(.14, .32);
+        const V3 end = from + polar(a, rise) * reach;
         add_limb(t.wood, from, end, .03, .009, 4, kWhite, kWhite);
-        if (g.uni() < .4) add_limb(t.wood, (from + end) * .5, (from + end) * .5 + polar(a + g.in(-.9, .9), g.in(.2, .6)) * g.in(.06, .12), .01, .004, 3, kWhite, kWhite);
+        if (g.uni() < .4) {
+            const double twig_turn = a + g.in(-.9, .9), twig_rise = g.in(.2, .6), twig_reach = g.in(.06, .12);
+            add_limb(t.wood, (from + end) * .5, (from + end) * .5 + polar(twig_turn, twig_rise) * twig_reach, .01, .004, 3, kWhite, kWhite);
+        }
     }
 }
 

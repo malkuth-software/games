@@ -2,6 +2,7 @@
 #include "help_route.hpp"
 #include "zen_view.hpp"
 #include "runtime_paths.hpp"
+#include "game_data.hpp"
 
 #include "platform/audio.hpp"
 #include "platform/text.hpp"
@@ -14,8 +15,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include "stable_ids.hpp"
 
@@ -39,9 +40,8 @@ const Col kInk = hex(0x2A241E);
 const Col kPaper = hex(0xFBF6EA);
 const Col kTimber = hex(0x8A6440);
 
-std::string save_path(bool dev) {
-    const char* name = dev ? "zen_construction-dev-v1.txt" : "zen_construction-v1.txt";
-    return (games::state_directory() / name).string();
+std::optional<stxlib::Path> save_path(bool dev) {
+    return games::state_file(dev ? "zen_construction-dev-v1.txt" : "zen_construction-v1.txt");
 }
 
 std::uint64_t fnv(const std::string& text) {
@@ -68,6 +68,22 @@ std::unique_ptr<Run> make_site(std::uint32_t seed, std::string company, double b
     (*run).begin(seed, company);
     if (best > (*run).best_height()) {
         (*run).set_best(best);
+    }
+    return run;
+}
+
+// A saved site, admitted at the reader, made on a worker thread: its rocks' shapes and bodies.
+std::unique_ptr<Run> open_site(SiteSave site) {
+    std::unique_ptr<Run> run = std::make_unique<Run>();
+    (*run).load(site);
+    return run;
+}
+
+// A saved site's text, admitted and made on a worker thread; nothing when it is refused.
+std::unique_ptr<Run> open_saved(std::string text) {
+    std::unique_ptr<Run> run = std::make_unique<Run>();
+    if (!(*run).load(text)) {
+        return nullptr;
     }
     return run;
 }
@@ -215,7 +231,7 @@ void ZenView::start_new_site(const std::string& company, std::uint32_t seed) {
     store_current();
     last_company_ = company.empty() ? std::string("Pebble & Sons") : company;
     pending_ = games::BackgroundResult<std::unique_ptr<Run>>(make_site, seed, last_company_, 0.0);
-    pending_new_ = true;
+    pending_kind_ = PendingSite::new_site;
     play("zc_reset", .8f);
     panel_ = Panel::none;
 }
@@ -226,7 +242,7 @@ void ZenView::start_over() {
     }
     pending_ = games::BackgroundResult<std::unique_ptr<Run>>(make_site, (*run_).seed(), (*run_).company(),
                                                              (*run_).best_height());
-    pending_new_ = false;
+    pending_kind_ = PendingSite::start_over;
     run_.reset();
     play("zc_reset", .8f);
 }
@@ -238,13 +254,35 @@ void ZenView::adopt_pending() {
             pending_.wake_when_ready((*timer_).wake());
         return;
     }
-    run_ = pending_.get();
+    std::unique_ptr<Run> arrived = pending_.get();
+    if (pending_kind_ == PendingSite::opened || pending_kind_ == PendingSite::switched) {
+        const bool switched = pending_kind_ == PendingSite::switched;
+        pending_kind_ = PendingSite::new_site;
+        if (!arrived) {
+            // A saved site that does not open: the player starts a new one.
+            seed_entry_ = fresh_seed();
+            name_entry_ = last_company_;
+            panel_ = Panel::new_site;
+            return;
+        }
+        run_ = std::move(arrived);
+        current_ = pending_index_;
+        paint_sign();
+        camera_dirty_ = true;
+        site_.invalidate();
+        hover_rock_ = -1;
+        if (switched) {
+            dirty_save_ = true;
+        }
+        return;
+    }
+    run_ = std::move(arrived);
     SavedSite saved;
     saved.company = (*run_).company();
     saved.seed = (*run_).seed();
     saved.best = (*run_).best_height();
     saved.text = (*run_).save();
-    if (pending_new_ || current_ < 0) {
+    if (pending_kind_ == PendingSite::new_site || current_ < 0) {
         sites_.push_back(saved);
         current_ = static_cast<int>(sites_.size()) - 1;
     } else {
@@ -269,17 +307,12 @@ void ZenView::switch_site(int index) {
         return;
     }
     store_current();
-    std::unique_ptr<Run> run = std::make_unique<Run>();
-    if (!(*run).load(sites_[static_cast<size_t>(index)].text)) {
-        return;
-    }
-    run_ = std::move(run);
-    current_ = index;
-    paint_sign();
-    camera_dirty_ = true;
-    site_.invalidate();
+    // The site's rocks are made on the worker; adopt_pending shows it when it arrives.
+    pending_ = games::BackgroundResult<std::unique_ptr<Run>>(open_saved, sites_[static_cast<size_t>(index)].text);
+    pending_kind_ = PendingSite::switched;
+    pending_index_ = index;
+    run_.reset();
     hover_rock_ = -1;
-    dirty_save_ = true;
     play("zc_click", .5f);
 }
 
@@ -307,58 +340,72 @@ void ZenView::persist() {
     }
     const std::string text = body.str();
     const std::string all = "ZENC1\n" + text + "check=" + std::to_string(fnv(text)) + "\n";
-    const std::string path = save_path(options_.dev);
-    std::error_code error;
-    std::filesystem::create_directories(std::filesystem::path(path).parent_path(), error);
-    {
-        std::ofstream file(path + ".tmp", std::ios::binary | std::ios::trunc);
-        if (!file) {
-            return;
-        }
-        file << all;
+    // The suite's one save writer: the file is replaced only by a whole one, and the save stays
+    // owed until the writer says it is in place.
+    const std::optional<stxlib::Path> path = save_path(options_.dev);
+    if (path && ::games::replace_file(*path, all)) {
+        dirty_save_ = false;
     }
-    std::filesystem::rename(path + ".tmp", path, error);
-    dirty_save_ = false;
 }
 
+namespace {
+// The whole save, at most this long: some hundred worksites of the most rocks a site holds.
+constexpr std::size_t kSaveLimit = 16u * 1024u * 1024u;
+}  // namespace
+
 bool ZenView::load() {
-    std::ifstream file(save_path(options_.dev), std::ios::binary);
-    if (!file) {
+    const std::optional<stxlib::Path> located = save_path(options_.dev);
+    if (!located || !::games::file_present(*located)) {
         return false;
     }
-    std::stringstream buffer;
-    buffer << file.rdbuf();
-    const std::string all = buffer.str();
+    // A save that is there but not admitted is moved aside, so the next save cannot replace it.
+    const stxlib::Path& path = *located;
+    const std::optional<std::string> read = ::games::read_file_bounded(path, kSaveLimit);
+    if (!read) {
+        ::games::set_aside_file(path);
+        return false;
+    }
+    const std::string& all = *read;
     if (all.rfind("ZENC1\n", 0) != 0) {
+        ::games::set_aside_file(path);
         return false;
     }
     const size_t check = all.rfind("check=");
     if (check == std::string::npos || check < 6) {
+        ::games::set_aside_file(path);
         return false;
     }
     const std::string body = all.substr(6, check - 6);
     if (std::to_string(fnv(body)) + "\n" != all.substr(check + 6)) {
+        ::games::set_aside_file(path);
         return false;
     }
     std::istringstream in(body);
     std::string line;
     int current = -1;
+    bool music = music_;
+    bool sound = sound_;
+    std::string company = last_company_;
     std::vector<SavedSite> sites;
+    std::vector<SiteSave> admitted;
     bool inside = false;
     std::string block;
     while (std::getline(in, line)) {
         if (inside) {
             if (line == "end") {
-                SavedSite saved;
-                saved.text = block;
-                Run probe;
-                if (!probe.load(block)) {
+                // The block is admitted here; its rocks are made only for the site that opens.
+                std::optional<SiteSave> site = admit_site(block);
+                if (!site) {
+                    ::games::set_aside_file(path);
                     return false;
                 }
-                saved.company = probe.company();
-                saved.seed = probe.seed();
-                saved.best = probe.best_height();
+                SavedSite saved;
+                saved.text = block;
+                saved.company = (*site).company;
+                saved.seed = (*site).seed;
+                saved.best = (*site).best;
                 sites.push_back(saved);
+                admitted.push_back(std::move(*site));
                 inside = false;
                 block.clear();
             } else {
@@ -371,25 +418,32 @@ bool ZenView::load() {
         } else if (line.rfind("current=", 0) == 0) {
             current = std::atoi(line.c_str() + 8);
         } else if (line == "music=0") {
-            music_ = false;
+            music = false;
         } else if (line == "sound=0") {
-            sound_ = false;
+            sound = false;
         } else if (line.rfind("company=", 0) == 0) {
-            last_company_ = line.substr(8);
+            if (line.size() - 8 > kMaxCompanyBytes) {
+                ::games::set_aside_file(path);
+                return false;
+            }
+            company = line.substr(8);
         }
     }
-    if (sites.empty()) {
+    if (inside || sites.empty()) {
+        ::games::set_aside_file(path);
         return false;
     }
+    music_ = music;
+    sound_ = sound;
+    last_company_ = company;
     sites_ = sites;
     current_ = std::clamp(current, 0, static_cast<int>(sites_.size()) - 1);
-    run_ = std::make_unique<Run>();
-    if (!(*run_).load(sites_[static_cast<size_t>(current_)].text)) {
-        run_.reset();
-        return false;
-    }
+    // The current site's rocks are made on the worker; the view shows the site when they arrive.
+    pending_ = games::BackgroundResult<std::unique_ptr<Run>>(open_site,
+                                                             std::move(admitted[static_cast<size_t>(current_)]));
+    pending_kind_ = PendingSite::opened;
+    pending_index_ = current_;
     told_controls_ = true;
-    paint_sign();
     return true;
 }
 

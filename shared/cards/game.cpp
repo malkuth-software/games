@@ -1031,17 +1031,149 @@ std::uint32_t tripeaks_winnable_seed(std::uint32_t seed, int tries) {
     }
     return seed;
 }
+namespace {
+// The rank and suit `deal` gives the card with this id: the id names the card.
+[[nodiscard]] bool card_named_by_id(const State& s, const Card& c) {
+    const int rank = c.id % 13 + 1;
+    int suit = (c.id % 52) / 13;
+    if (s.kind == Kind::spider)
+        suit = s.spider_suits == 1   ? 3
+               : s.spider_suits == 2 ? (suit % 2 == 0 ? 2 : 3)
+                                     : suit;
+    return c.rank == rank && c.suit == suit;
+}
+// Piles `first` to `last` hold nothing.
+[[nodiscard]] bool piles_empty(const State& s, int first, int last) {
+    for (int p = first; p <= last; ++p)
+        if (!s.piles[static_cast<std::size_t>(p)].empty())
+            return false;
+    return true;
+}
+// A foundation: the ace up to some rank of one suit, face up.
+[[nodiscard]] bool foundation_run(const Pile& pile) {
+    for (std::size_t i = 0; i < pile.size(); ++i) {
+        const Card& c = pile[i];
+        if (!c.up || c.rank != static_cast<int>(i) + 1 || c.suit != pile.front().suit)
+            return false;
+    }
+    return true;
+}
+// A tableau column: at most `hidden_limit` face-down cards, all below the face-up ones, and
+// the top card face up. With `alternating`, the face-up cards are a run down in alternating
+// colours (Klondike's columns; Spider deals face-up rows that are not runs).
+[[nodiscard]] bool tableau_column(const Pile& pile, int hidden_limit, bool alternating) {
+    if (pile.empty())
+        return true;
+    std::size_t hidden = 0;
+    while (hidden < pile.size() && !pile[hidden].up)
+        ++hidden;
+    if (hidden == pile.size() || static_cast<int>(hidden) > hidden_limit)
+        return false;
+    for (std::size_t i = hidden + 1; i < pile.size(); ++i) {
+        const Card& below = pile[i - 1];
+        const Card& above = pile[i];
+        if (!above.up)
+            return false;
+        if (alternating && (below.rank != above.rank + 1 || red(below) == red(above)))
+            return false;
+    }
+    return true;
+}
+[[nodiscard]] bool solitaire_shape(const State& s) {
+    for (int c = 0; c < 7; ++c)
+        if (!tableau_column(s.piles[static_cast<std::size_t>(c)], c, true))
+            return false;
+    for (int f = 10; f < 14; ++f)
+        if (!foundation_run(s.piles[static_cast<std::size_t>(f)]))
+            return false;
+    const std::size_t talon = s.piles[14].size() + s.piles[15].size();
+    return piles_empty(s, 7, 9) && piles_empty(s, 16, pile_count - 1) && talon <= 24;
+}
+[[nodiscard]] bool freecell_shape(const State& s) {
+    for (int f = 10; f < 14; ++f)
+        if (!foundation_run(s.piles[static_cast<std::size_t>(f)]))
+            return false;
+    for (int cell = 16; cell < 20; ++cell)
+        if (s.piles[static_cast<std::size_t>(cell)].size() > 1)
+            return false;
+    return piles_empty(s, 8, 9) && piles_empty(s, 14, 15) && piles_empty(s, 20, pile_count - 1);
+}
+[[nodiscard]] bool spider_shape(const State& s) {
+    for (int c = 0; c < 10; ++c)
+        if (!tableau_column(s.piles[static_cast<std::size_t>(c)], 5, false))
+            return false;
+    // Each completed run lies on pile 10 as a king-to-ace run of one suit.
+    const Pile& done = s.piles[10];
+    if (done.size() != static_cast<std::size_t>(13 * s.completed))
+        return false;
+    for (std::size_t i = 0; i < done.size(); ++i) {
+        const Card& c = done[i];
+        const Card& king = done[i - i % 13];
+        if (c.rank != 13 - static_cast<int>(i % 13) || c.suit != king.suit)
+            return false;
+    }
+    const std::size_t stock = s.piles[14].size();
+    return stock % 10 == 0 && stock <= 50 && piles_empty(s, 11, 13) &&
+           piles_empty(s, 15, pile_count - 1);
+}
+// Hearts: every completed trick on pile 11, the trick under way on pile 10, and each hand
+// short by the tricks done and by its card in the trick under way. While passing, nothing is
+// played yet.
+[[nodiscard]] bool hearts_shape(const State& s) {
+    const int played = static_cast<int>(s.piles[10].size());
+    if (played > 4 || s.piles[11].size() != static_cast<std::size_t>(4 * s.trick_number))
+        return false;
+    if (s.turn != (s.leader + played) % 4)
+        return false;
+    if (s.passing && (played != 0 || s.trick_number != 0))
+        return false;
+    for (int p = 0; p < 4; ++p) {
+        const int seat = ((p - s.leader) % 4 + 4) % 4;  // its place in the trick's order
+        const int in_trick = seat < played ? 1 : 0;
+        const int expected = 13 - s.trick_number - in_trick;
+        if (static_cast<int>(s.piles[static_cast<std::size_t>(p)].size()) != expected)
+            return false;
+    }
+    return piles_empty(s, 4, 9) && piles_empty(s, 12, pile_count - 1);
+}
+// TriPeaks: one card a place at most, and the waste never empty.
+[[nodiscard]] bool tripeaks_shape(const State& s) {
+    for (int place = 0; place < tripeaks_places; ++place)
+        if (s.piles[static_cast<std::size_t>(tripeaks_pile(place))].size() > 1)
+            return false;
+    return !s.piles[15].empty();
+}
+} // namespace
+// A state is admitted only in a shape its game can reach: every card once and named by its
+// id, and each pile holding what the rules can put there. The engines and the solver index
+// fixed arrays by these shapes (the Klondike talon of 24, the Spider stock of 50, the Hearts
+// pass of three), so a saved state is held to them where it is read.
 bool Game::invariant() const {
+    const int cards = state.kind == Kind::spider ? 104 : 52;
     std::array<bool, 104> seen{};
     int count = 0;
     for (const Pile& pile : state.piles)
         for (const Card& c : pile) {
-            if (c.id < 0 || c.id >= (state.kind == Kind::spider ? 104 : 52) || seen[c.id] ||
-                c.rank < 1 || c.rank > 13 || c.suit < 0 || c.suit > 3)
+            if (c.id < 0 || c.id >= cards || seen[static_cast<std::size_t>(c.id)] ||
+                !card_named_by_id(state, c))
                 return false;
-            seen[c.id] = true;
+            seen[static_cast<std::size_t>(c.id)] = true;
             ++count;
         }
-    return count == (state.kind == Kind::spider ? 104 : 52);
+    if (count != cards)
+        return false;
+    switch (state.kind) {
+    case Kind::solitaire:
+        return solitaire_shape(state);
+    case Kind::freecell:
+        return freecell_shape(state);
+    case Kind::spider:
+        return spider_shape(state);
+    case Kind::hearts:
+        return hearts_shape(state);
+    case Kind::tripeaks:
+        return tripeaks_shape(state);
+    }
+    return false;
 }
 } // namespace games

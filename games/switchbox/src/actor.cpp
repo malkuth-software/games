@@ -604,7 +604,9 @@ void Actor::hands_update(double dt, StageState& st) {
                 h.reach.target = 1;
                 if (h.timer >= .1) {
                     v.on = 0;
-                    emit("switchbox_switch_off_0" + std::to_string(1 + static_cast<int>(rand01() * 3)), .9f, static_cast<float>(.95 + .1 * rand01()));
+                    const int clip = 1 + static_cast<int>(rand01() * 3);
+                    const float rate = static_cast<float>(.95 + .1 * rand01());
+                    emit("switchbox_switch_off_0" + std::to_string(clip), .9f, rate);
                     jobs_.erase(std::remove(jobs_.begin(), jobs_.end(), h.job), jobs_.end());
                     claimed_[static_cast<size_t>(h.job)] = false;
                     h.state = HandState::retract;

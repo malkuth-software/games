@@ -27,7 +27,7 @@ std::uint64_t seed_now() {
 }  // namespace
 
 SwitchboxView::SwitchboxView(gf::StableId id, Options opt)
-    : gf::Control(std::move(id)), opt_(opt), puzzle_(seed_now()), actor_(seed_now() ^ 0xA5A5) {
+    : gf::Control(std::move(id)), opt_(opt), puzzle_(seed_now()), actor_(seed_now() ^ 0xA5A5), draws_(stxlib::random::seed_from_number(seed_now() ^ 0xC11BULL)) {
     focusable = true;
     // Every release over the view is a click: a quick second press is another click, not a
     // double click. (The opaque style went in GUI.Forms 0.6, audit A17.)
@@ -179,7 +179,9 @@ void SwitchboxView::flip(int sw) {
     const FlipResult r = puzzle_.flip(sw);
     if (!r.accepted) { v.wiggle = 1; return; }
     v.on = 1;
-    play("switchbox_switch_on_0" + std::to_string(1 + std::rand() % 3), .9f, .95f + .1f * static_cast<float>(std::rand() % 10) / 10);
+    const int clip = 1 + draw_below(3);
+    const float rate = .95f + .1f * static_cast<float>(draw_below(10)) / 10;
+    play("switchbox_switch_on_0" + std::to_string(clip), .9f, rate);
     actor_.flipped(sw, r.correct, r.solved);
     // the same switch over and over: on the fourth in a row she takes it away
     same_count_ = sw == same_sw_ ? same_count_ + 1 : 1;
@@ -207,7 +209,7 @@ void SwitchboxView::react(Reaction r) {
         case Reaction::rip_out: say("rip_out"); break;
         case Reaction::restore: say("restore"); break;
         case Reaction::stuck_scold: say("stuck"); break;
-        case Reaction::stuck_grumble: if (std::rand() % 2) say("grumble"); break;
+        case Reaction::stuck_grumble: if (draw_below(2) != 0) say("grumble"); break;
         case Reaction::none: break;
     }
 }
@@ -297,8 +299,9 @@ void SwitchboxView::tick() {
         bubble_.age += dt;
         bubble_.shown = games::whole_characters(bubble_.text, static_cast<int>(bubble_.age * 30));
         if (bubble_.shown / 3 != before / 3 && bubble_.shown < static_cast<int>(bubble_.text.size()) && bubble_.text[static_cast<size_t>(bubble_.shown)] != ' ') {
-            const float rate = (bubble_.muffled ? .85f : 1.05f) + .25f * static_cast<float>(std::rand() % 100) / 100;
-            play("switchbox_babble_0" + std::to_string(1 + std::rand() % 6), bubble_.muffled ? .35f : .55f, rate);
+            const float rate = (bubble_.muffled ? .85f : 1.05f) + .25f * static_cast<float>(draw_below(100)) / 100;
+            const int clip = 1 + draw_below(6);
+            play("switchbox_babble_0" + std::to_string(clip), bubble_.muffled ? .35f : .55f, rate);
         }
         if (bubble_.age > bubble_.dur) bubble_ = Bubble{};
     }
@@ -519,7 +522,8 @@ void SwitchboxView::on_mouse_down(gf::MouseEventArgs& e) {
                 const int s = stage_.pick_socket(mouse_x_, mouse_y_);
                 if (s >= 0 && mole_.hit(s)) {
                     st_.sw[static_cast<size_t>(s)].wiggle = 1;
-                    play("switchbox_switch_off_0" + std::to_string(1 + std::rand() % 3), 1, 1.35f);
+                    const int clip = 1 + draw_below(3);
+                    play("switchbox_switch_off_0" + std::to_string(clip), 1, 1.35f);
                     if (mole_.hits() % 10 == 0) play("switchbox_giggle_boing", .5f, 1.3f);
                 }
             } else {
@@ -609,6 +613,11 @@ void SwitchboxView::key_down(gf::KeyEventArgs& e) {
     if (k == K::enter && panel_ != Panel::none) { open(Panel::none); e.handled = true; }
 }
 
+// A draw in [0, bound), for the sounds' clip and rate; bound is positive.
+int SwitchboxView::draw_below(int bound) {
+    return static_cast<int>(stxlib::random::uniform_below(draws_, static_cast<stxlib::u64>(bound)));
+}
+
 // Committed text, for the name entry.
 void SwitchboxView::on_key_press(gf::KeyPressEventArgs& e) {
     gf::Control::on_key_press(e);
@@ -617,7 +626,8 @@ void SwitchboxView::on_key_press(gf::KeyPressEventArgs& e) {
         if (name_entry_.size() >= 12) break;
         if (std::isalnum(static_cast<unsigned char>(c)) || c == ' ' || c == '-' || c == '.') {
             name_entry_ += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-            play("ui_name_key_0" + std::to_string(1 + std::rand() % 3), .6f);
+            const int clip = 1 + draw_below(3);
+            play("ui_name_key_0" + std::to_string(clip), .6f);
         }
     }
     e.handled = true;

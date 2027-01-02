@@ -149,11 +149,15 @@ private:
         work_started_ = true;
         work_done_.store(false, std::memory_order_release);
         games::PacedFrames::Wake wake = (*clock_).wake();
-        worker_ = std::thread([this, wake]() {
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-            work_done_.store(true, std::memory_order_release);
-            wake();
-        });
+        worker_ = std::thread(prepare_work, &work_done_, wake);
+    }
+
+    // The worker begin_work starts: it prepares for 20 ms, then marks its work done and
+    // wakes the clock.
+    static void prepare_work(std::atomic<bool>* done, const games::PacedFrames::Wake wake) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        (*done).store(true, std::memory_order_release);
+        wake();
     }
 
     void make_surface() {

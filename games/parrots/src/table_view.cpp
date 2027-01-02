@@ -1,5 +1,6 @@
 #include "help_route.hpp"
 #include "runtime_paths.hpp"
+#include "game_data.hpp"
 #include "table_view.hpp"
 #include "game_text.hpp"
 
@@ -13,10 +14,10 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <optional>
+#include <stdexcept>
 #include <sstream>
 
 namespace pt {
@@ -30,10 +31,9 @@ constexpr int kLook = 0;  // the house's look: A, white iron on a summer afterno
 
 std::uint64_t seed_now() { return static_cast<std::uint64_t>(wall_clock() * 1000) ^ 0x9A770CULL; }
 
-std::filesystem::path save_path(bool dev, int version) {
+std::optional<stxlib::Path> save_path(bool dev, int version) {
     const std::string name = std::string("parrots_table") + (dev ? "-dev" : "") + "-v" + std::to_string(version) + ".txt";
-    if (const char* dir = std::getenv("GAMES_STATE_DIR")) return std::filesystem::path(dir) / name;
-    return games::state_directory() / name;
+    return games::state_file(name);
 }
 std::uint64_t fnv(const std::string& s) {
     std::uint64_t h = 14695981039346656037ULL;
@@ -41,13 +41,12 @@ std::uint64_t fnv(const std::string& s) {
     return h;
 }
 // a saved file's body, its header and checksum checked; empty if it doesn't hold
-std::string read_checked(const std::filesystem::path& p, const std::string& header) {
-    std::ifstream f(p, std::ios::binary);
-    if (!f) return {};
-    std::stringstream ss;
-    ss << f.rdbuf();
-    const std::string all = ss.str();
-    if (all.size() > 16384 || all.rfind(header, 0) != 0) return {};
+std::string read_checked(const std::optional<stxlib::Path>& p, const std::string& header) {
+    if (!p) return {};
+    const std::optional<std::string> read = ::games::read_file_bounded(*p, 16384);
+    if (!read) return {};
+    const std::string& all = *read;
+    if (all.rfind(header, 0) != 0) return {};
     const size_t ck = all.rfind("check=");
     if (ck == std::string::npos || ck < header.size()) return {};
     const std::string body = all.substr(header.size(), ck - header.size());
@@ -176,12 +175,18 @@ void TableView::new_table(int level, std::uint64_t seed, bool fresh) {
     g.question = level_ >= 3 && nxt(2) == 0;
     g.choices = level_ >= 8 ? 4 : 3;
     g.seed = seed * 31 + 7;
-    puz_ = generate(g, scene);
-    if (puz_.birds != birds) {  // never seen; a plainer table rather than none
+    std::optional<Puzzle> made = generate(g, scene);
+    if (!made) {  // never seen; a plainer table rather than none
         g.question = false;
         g.tier = 0;
-        puz_ = generate(g, scene);
+        made = generate(g, scene);
     }
+    if (!made) {
+        // The generator's own promise broken: no table at all. It ends the turn, and the program,
+        // rather than seating a puzzle with no claims and no roles.
+        throw std::logic_error("Parrots: no puzzle for this table, even a plain one");
+    }
+    puz_ = std::move(*made);
     script_ = Script(seed ^ 0x5C21ULL);
     script_.cast(names_, manners_, species_, flock_, scene, crime_);
     std::vector<bool> lies(static_cast<size_t>(birds));
@@ -380,16 +385,9 @@ void TableView::persist() {
     o << "\nsolved=" << solved_ << "\nplayed=" << played_ << "\nstreak=" << streak_ << "\nbest=" << best_streak_ << "\nsound=" << sound_ << "\nmusic=" << music_ << "\n";
     std::string body = o.str();
     body = "PARROTS2\n" + body + "check=" + std::to_string(fnv(body)) + "\n";
-    const std::filesystem::path p = save_path(opt_.dev, 2);
-    std::error_code ec;
-    std::filesystem::create_directories(p.parent_path(), ec);
-    {
-        std::ofstream f(p.string() + ".tmp", std::ios::binary | std::ios::trunc);
-        if (!f) return;
-        f << body;
-    }
-    std::filesystem::rename(p.string() + ".tmp", p, ec);
-    dirty_ = false;
+    // The suite's one save writer: replaced only by a whole file; owed until it is in place.
+    const std::optional<stxlib::Path> path = save_path(opt_.dev, 2);
+    if (path && ::games::replace_file(*path, body)) dirty_ = false;
 }
 
 bool TableView::load() {
@@ -621,7 +619,9 @@ void TableView::tick() {
         if (popup_.shown / 3 != before / 3 && popup_.shown < static_cast<int>(popup_.text.size()) && popup_.text[static_cast<size_t>(popup_.shown)] != ' ') {
             const int sp = species_[static_cast<size_t>(popup_.who)];
             const float pitch = (sp == 6 || sp == 7) ? 1.35f : (sp <= 2 ? .85f : 1.05f);
-            play("pt_voice_0" + std::to_string(1 + static_cast<int>(rand01() * 6)), .3f, pitch * (.94f + .12f * static_cast<float>(rand01())));
+            const int clip = 1 + static_cast<int>(rand01() * 6);
+            const float rate = pitch * (.94f + .12f * static_cast<float>(rand01()));
+            play("pt_voice_0" + std::to_string(clip), .3f, rate);
         }
     }
     if (phase_ == Phase::shot) {

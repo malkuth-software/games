@@ -549,7 +549,10 @@ Song songNatureCube() {
         for (double b = 2; b < 128; b += 2.5 + std::floor(r.uni() * 4) * 0.5) {
             if (b >= A2 && b < C)
                 continue; // let the flute speak
-            drops.n(b, 0.5, pool[int(r.uni() * 7)], 0.3 + 0.25 * r.uni(), r.bip() * 0.6);
+            const int pitch = pool[int(r.uni() * 7)];
+            const double velocity = 0.3 + 0.25 * r.uni();
+            const double pan = r.bip() * 0.6;
+            drops.n(b, 0.5, pitch, velocity, pan);
         }
     }
     Patch subP;
@@ -587,9 +590,13 @@ Song songNatureCube() {
     birds.human_ms = 0;
     {
         Rng r(777);
-        for (double b = 5; b < 124; b += 9 + std::floor(r.uni() * 10))
-            birds.n(b + r.uni(), 1, 98 + std::floor(r.uni() * 6), 0.4 + 0.3 * r.uni(),
-                    r.bip() * 0.8);
+        for (double b = 5; b < 124; b += 9 + std::floor(r.uni() * 10)) {
+            const double at = b + r.uni();
+            const double pitch = 98 + std::floor(r.uni() * 6);
+            const double velocity = 0.4 + 0.3 * r.uni();
+            const double pan = r.bip() * 0.8;
+            birds.n(at, 1, pitch, velocity, pan);
+        }
     }
     return s;
 }

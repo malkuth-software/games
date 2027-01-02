@@ -1,0 +1,63 @@
+name: Check out the pinned devkit harness
+description: >-
+  Reads harness.lock at the workspace root (PlaySuite is the workspace root,
+  source_dir "." in harness.toml) and checks that gui_forms_devkit commit out,
+  detached, at ./.devkit, inside the checkout (.gitignore lists it), with
+  Python 3.12 (the harness's tools need 3.11 or later, for tomllib). It then
+  sets HARNESS_PROJECT (harness.toml), HARNESS_WORKSPACE, HARNESS_ENV_PREFIX
+  (GAMES) and DEVKIT_HARNESS (the harness's tool directory,
+  .devkit/harness/harness) for the job's later steps. Run it right after the
+  PlaySuite checkout, which cleans the workspace; .github/actions/suite-setup
+  runs it first.
+outputs:
+  commit:
+    description: The locked commit.
+    value: ${{ steps.lock.outputs.commit }}
+runs:
+  using: composite
+  steps:
+    # Exactly one repository line and one commit line, as harness/lock.py writes.
+    - id: lock
+      shell: bash
+      run: |
+        lock=harness.lock
+        repositories=$(sed -n 's/^repository[[:space:]]*=[[:space:]]*"\([A-Za-z0-9_.-]*\/[A-Za-z0-9_.-]*\)".*$/\1/p' "$lock")
+        commits=$(sed -n 's/^commit[[:space:]]*=[[:space:]]*"\([0-9a-f]\{40\}\)".*$/\1/p' "$lock")
+        if [ -z "$repositories" ] || [ "$(printf '%s\n' "$repositories" | wc -l)" -ne 1 ]; then
+          echo "devkit-checkout: $lock needs exactly one line repository = \"owner/name\"" >&2
+          exit 1
+        fi
+        if [ -z "$commits" ] || [ "$(printf '%s\n' "$commits" | wc -l)" -ne 1 ]; then
+          echo "devkit-checkout: $lock needs exactly one line commit = \"<40 lowercase hexadecimal characters>\"" >&2
+          exit 1
+        fi
+        echo "repository=$repositories" >> "$GITHUB_OUTPUT"
+        echo "commit=$commits" >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      with:
+        repository: ${{ steps.lock.outputs.repository }}
+        ref: ${{ steps.lock.outputs.commit }}
+        path: .devkit
+        persist-credentials: false
+    - name: Verify the harness checkout and name the project
+      shell: bash
+      env:
+        COMMIT: ${{ steps.lock.outputs.commit }}
+      run: |
+        head=$(git -C .devkit rev-parse HEAD)
+        if [ "$head" != "$COMMIT" ]; then
+          echo "devkit-checkout: .devkit is at $head, not the locked $COMMIT" >&2
+          exit 1
+        fi
+        # Windows: the D:/a/... spelling (Git Bash's pwd -W), as GUI.Forms' CI writes it.
+        workspace="$(cd "$GITHUB_WORKSPACE" && { pwd -W 2>/dev/null || pwd; })"
+        {
+          echo "HARNESS_PROJECT=$workspace/harness.toml"
+          echo "HARNESS_WORKSPACE=$workspace"
+          echo "HARNESS_ENV_PREFIX=GAMES"
+          echo "DEVKIT_HARNESS=$workspace/.devkit/harness/harness"
+        } >> "$GITHUB_ENV"
+        echo "gui_forms_devkit at $COMMIT"
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+      with:
+        python-version: '3.12'

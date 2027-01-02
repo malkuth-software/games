@@ -85,7 +85,8 @@ their spacing, blotches balanced, warmth sparing the blue channel, the web flat 
 average and more even when denser); machine-made book paper far quieter than rag; the
 same paper at
 2x; gutter and edge shading at both scales; refusal of bad sizes leaving the picture
-alone and clamping of bad parameters; and the cost at three sizes.
+alone and clamping of bad parameters. The cost at three sizes is the timing test
+`paper_engine_cost` (`paper_tests cost`, label `timing`; `cmake/TimingProof.cmake`).
 
 ## Limits
 

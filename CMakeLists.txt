@@ -38,26 +38,26 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
-# GUI.Forms comes from one of two places:
-# - an installed GUI.Forms found by find_package (CMAKE_PREFIX_PATH or GUIForms_DIR): the
-#   lockstep prefix every product on a development machine shares, built with
-#   --features all so it installs Application, Audio, TextMasks and AudioLoopTransport
-#   (docs/BUILDING.md, "Local builds");
-# - a GUI.Forms source tree in GAMES_TOOLKIT_SOURCE_DIR, built here with the options below:
-#   CI builds its pinned, pushed commit this way.
-set(GAMES_GUI_FORMS_INSTALLED OFF)
+# GUI.Forms comes prebuilt, the SDK of the build devkit.toml resolves to, behind the
+# devkit's build guard (cmake/GuiFormsSdk.cmake). The portable core
+# (GAMES_BUILD_APPLICATION=OFF) takes only the STXlib that SDK carries: the save layer
+# (src/game_data) and the games' generator are STXlib's files, paths and random. The
+# loop transport is required: Four Pegs' and Liar's Dice's bar music
+# (src/bar_music.cpp) is built on it.
+include(cmake/GuiFormsSdk.cmake)
 if(GAMES_BUILD_APPLICATION)
-  set(GAMES_TOOLKIT_SOURCE_DIR "" CACHE PATH "GUI.Forms source to build with the application; empty to use an installed GUI.Forms")
+  games_use_gui_forms_sdk(Application Audio TextMasks AudioLoopTransport)
+else()
+  games_use_stxlib_sdk()
 endif()
 # GUI.Forms on Linux builds against LLVM's libc++ 23 and libc++abi (cp33; owner, 2026-11-15),
-# and an application that links it must use the same C++ library: gui_forms/cmake/llvm.cmake
-# passes -stdlib=libc++. A tree that would compile against libstdc++ is refused here, as
-# GUI.Forms' own configure refuses it, rather than at the first link or library difference.
-# A shipped program also has no native library dependency (owner, 2026-11-15): the toolchain
-# links libc++, libc++abi and libunwind statically (-nostdlib++ and the archives last on every
-# C++ link line, GUI.Forms 39d2ea6b0), and a tree whose link line would take them shared is
-# refused too. tools/package_linux.py checks the result with readelf and ldd.
-if(GAMES_BUILD_APPLICATION AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+# and an application that links it must use the same C++ library: the harness's
+# harness/cmake/llvm.cmake passes -stdlib=libc++. A tree that would compile against
+# libstdc++ is refused here rather than at the first link or library difference. A shipped
+# program also has no native library dependency (owner, 2026-11-15): the toolchain links
+# libc++, libc++abi and libunwind statically, and a tree whose link line would take them
+# shared is refused too. tools/package_linux.py checks the result with readelf and ldd.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   include(CheckCXXSourceCompiles)
   check_cxx_source_compiles([=[
 #include <version>
@@ -66,52 +66,26 @@ if(GAMES_BUILD_APPLICATION AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
 #endif
 int main() { return 0; }
 ]=] GAMES_LINUX_LIBCXX_22)
-  # GUI.Forms' toolchain file reports a static libc++, libc++abi and libunwind
-  # (the harness's runtime, GUI_FORMS_LLVM_RUNTIME) as GUI_FORMS_STATIC_CXX_RUNTIME.
-  if(NOT GUI_FORMS_STATIC_CXX_RUNTIME)
+  # The harness's toolchain file reports a static libc++, libc++abi and libunwind
+  # (GAMES_LLVM_RUNTIME, the runtime the SDK's build publishes) as
+  # HARNESS_STATIC_CXX_RUNTIME; GUI.Forms' own toolchain file as GUI_FORMS_STATIC_CXX_RUNTIME.
+  if(NOT HARNESS_STATIC_CXX_RUNTIME AND NOT GUI_FORMS_STATIC_CXX_RUNTIME)
     message(FATAL_ERROR "PlaySuite on Linux links libc++, libc++abi and libunwind statically: configure "
-                        "with gui_forms/cmake/llvm.cmake and GUI_FORMS_LLVM_RUNTIME naming the "
-                        "harness's static Linux runtime (template_harness/harness/build_linux_runtimes.py)")
+                        "with the devkit harness's harness/cmake/llvm.cmake and GAMES_LLVM_RUNTIME naming the "
+                        "static Linux runtime (resolve_gui_forms.py fetch, then restore_local.py runtime)")
   endif()
   if(NOT GAMES_LINUX_LIBCXX_22)
     # Not cached as a failure: the next configure checks again.
     unset(GAMES_LINUX_LIBCXX_22 CACHE)
     message(FATAL_ERROR "PlaySuite on Linux builds against libc++ 23 and libc++abi, as GUI.Forms does: "
-                        "configure with gui_forms/cmake/llvm.cmake and install libc++-23-dev and "
-                        "libc++abi-23-dev")
+                        "configure with the devkit harness's harness/cmake/llvm.cmake and the pinned LLVM 23.1.7")
   endif()
-endif()
-if(GAMES_BUILD_APPLICATION AND GAMES_TOOLKIT_SOURCE_DIR STREQUAL "")
-  find_package(GUIForms 1.0 CONFIG REQUIRED COMPONENTS Application Audio TextMasks AudioLoopTransport)
-  set(GAMES_GUI_FORMS_INSTALLED ON)
-  message(STATUS "GUI.Forms: installed package ${GUIForms_DIR}")
-elseif(GAMES_BUILD_APPLICATION)
-  if(NOT EXISTS "${GAMES_TOOLKIT_SOURCE_DIR}/include/gui_forms/text_mask.hpp")
-    message(FATAL_ERROR "GAMES_TOOLKIT_SOURCE_DIR (${GAMES_TOOLKIT_SOURCE_DIR}) is not a GUI.Forms source tree with text masks; leave it empty to use an installed GUI.Forms.")
-  endif()
-  set(GUI_FORMS_BUILD_GALLERY OFF CACHE BOOL "" FORCE)
-  set(GUI_FORMS_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-  set(GUI_FORMS_BUILD_AUDIO ON CACHE BOOL "" FORCE)
-  set(GUI_FORMS_BUILD_AUDIO_LOOP_TRANSPORT ON CACHE BOOL "" FORCE)
-  # GUI.Forms' own Vorbis decoder; forced so an older build folder cannot keep stb.
-  set(GUI_FORMS_AUDIO_VORBIS_BACKEND stx CACHE STRING "" FORCE)
-  set(GUI_FORMS_BUILD_TEXT_MASKS ON CACHE BOOL "" FORCE)
-  # forms/playsuite.form is compiled at build time.
-  set(GUI_FORMS_BUILD_FORM_COMPILER ON CACHE BOOL "" FORCE)
-  # Every host draws with GUI.Forms' CPU Skia (built from the pinned stx); the Win32
-  # host requires it since stage SK3.
-  set(GUI_FORMS_ENABLE_SKIA ON CACHE BOOL "" FORCE)
-  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    set(GUI_FORMS_ENABLE_LINUX_HOST ON CACHE BOOL "" FORCE)
-  endif()
-  add_subdirectory("${GAMES_TOOLKIT_SOURCE_DIR}" toolkit EXCLUDE_FROM_ALL)
-  # gui_forms_add_theme reads GUI_FORMS_THEME_EMBED_SCRIPT, which the toolkit sets only in
-  # its own directory scope (and its module will not run twice), so it is set here too.
-  set(GUI_FORMS_THEME_EMBED_SCRIPT "${GAMES_TOOLKIT_SOURCE_DIR}/cmake/GUIFormsThemeEmbed.cmake")
-  set(GUIForms_FONT_DIR "${GAMES_TOOLKIT_SOURCE_DIR}/assets/fonts")
 endif()
 add_library(game_paths src/runtime_paths.cpp src/game_data.cpp)
 target_include_directories(game_paths PUBLIC src)
+# STXlib's files and paths (stxlib::boundary) and its generator and settings
+# (stxlib::algorithms), from the SDK in either build.
+target_link_libraries(game_paths PUBLIC stxlib::boundary stxlib::algorithms)
 add_library(game_rules shared/cards/game.cpp src/storage.cpp src/suite_settings.cpp src/scores.cpp games/sudoku/src/sudoku.cpp shared/puzzles/puzzles.cpp)
 target_include_directories(game_rules PUBLIC src shared/cards shared/puzzles games/sudoku/src)
 target_link_libraries(game_rules PUBLIC game_paths)
@@ -189,6 +163,7 @@ if(NOT catalog_result EQUAL 0)
   message(FATAL_ERROR "Game catalog: ${catalog_error}")
 endif()
 include_directories("${GAMES_CATALOG_DIR}")
+include(cmake/TimingProof.cmake)
 include("${GAMES_CATALOG_DIR}/game_modules.cmake")
 add_test(NAME game_catalog COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/game_catalog_tests.py")
 if(GAMES_BUILD_APPLICATION)
@@ -196,7 +171,8 @@ if(GAMES_BUILD_APPLICATION)
 endif()
 # Tests labelled `design` check deterministic game mechanics. They run when a game is designed
 # or its rules change (ctest -L design), not in CI, which keeps what depends on the platform
-# or on timing (ctest -LE design).
+# (ctest -LE design). Design tests never read a clock (tests/test_design_tests_read_no_clock.py);
+# checks of wall time or cost are timing tests (cmake/TimingProof.cmake).
 add_executable(rules_tests tests/rules_tests.cpp)
 target_link_libraries(rules_tests PRIVATE game_rules)
 add_test(NAME rules COMMAND rules_tests)
@@ -265,3 +241,9 @@ foreach(long_test coverage_engine:37 cube_audio:25 audio:24 cube_saves:16 mowing
         set_tests_properties(${long_name} PROPERTIES COST ${long_cost})
     endif()
 endforeach()
+# The build guard runs once every target exists, and again before every build. It
+# reads GUI.Forms' package, which the portable core does not load (it takes STXlib
+# alone, and compiles nothing of GUI.Forms).
+if(GAMES_BUILD_APPLICATION)
+  gui_forms_devkit_build_guard()
+endif()

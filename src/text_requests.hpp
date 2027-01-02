@@ -10,7 +10,7 @@ namespace games {
 // view/session owner; poll never waits for rendering. No local layout or raster.
 class TextRequests final {
 public:
-    TextRequests(gui_forms::TextMaskSession& session, gui_forms::EncodedFontLease fonts);
+    TextRequests(gui_forms::TextMaskSession& session, gui_forms::TextMaskFontBank fonts);
     ~TextRequests();
     TextRequests(const TextRequests&) = delete;
     TextRequests& operator=(const TextRequests&) = delete;
@@ -36,7 +36,7 @@ private:
         const gui_forms::TextMaskRequest& request);
     static void retire(Pending& item);
     gui_forms::TextMaskSession& session_;
-    gui_forms::EncodedFontLease fonts_{};
+    gui_forms::TextMaskFontBank fonts_{};
     const std::thread::id executor_{std::this_thread::get_id()};
     // Exactly 144 KiB of text capacity. Completed results share these nine
     // records with pending work; there is no extra completion queue or LRU.

@@ -593,9 +593,9 @@ void test_bees_and_birds() {
 
 // Each check's time, so a slow one shows in the log.
 void timed(void (*check)(), const char* name) {
-    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    const std::chrono::steady_clock::time_point check_start = std::chrono::steady_clock::now();
     check();
-    std::printf("%-26s %6.2f s\n", name, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+    std::printf("%-26s %6.2f s\n", name, std::chrono::duration<double>(std::chrono::steady_clock::now() - check_start).count());
 }
 
 int main(int argc, char** argv) {

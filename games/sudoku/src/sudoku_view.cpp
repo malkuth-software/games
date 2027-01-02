@@ -277,10 +277,12 @@ void SudokuView::on_paint(gf::Painter& p, gf::Rect) {
     p.draw_text_utf8({board_.x, board_.y - 16}, left, pill,
                      game.errors ? gf::Color::rgba(214, 64, 78) : ink);
     // The lit numeral already shows the chosen digit; only notes mode needs saying.
-    if (notes_) {
-        const std::string right = "NOTES ON";
+    if (notes_ || save_failed_) {
+        const std::string unsaved = "NOT SAVED";
+        const std::string right = save_failed_ ? (notes_ ? unsaved + "  ·  NOTES ON" : unsaved) : std::string("NOTES ON");
         const gf::Size rm = p.measure_text_utf8(right, pill);
-        p.draw_text_utf8({board_.x + board_.width - rm.width, board_.y - 16}, right, pill, blue);
+        p.draw_text_utf8({board_.x + board_.width - rm.width, board_.y - 16}, right, pill,
+                         save_failed_ ? gf::Color::rgba(214, 64, 78) : blue);
     }
     if (busy_) {
         const gf::FontSpec note{gf::FontRole::content, 15, 600, false};
@@ -358,21 +360,19 @@ void SudokuView::new_game() {
 void SudokuView::tick() {
     const bool animated = !celebrated_.empty();
     if (busy_ && generation_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        try {
-            Sudoku result = generation_.get();
-            result.scores = game.scores;
-            result.player_name = game.player_name;
-            result.dark = game.dark;
-            game = std::move(result);
-            selected_ = 0;
-            hover_ = -1;
-            celebrated_.clear();
-            persist();
-            if (effectively_visible())
-                music_play(game.dark ? "sudoku_night" : "sudoku_day", music_);
-        } catch (const std::exception& error) {
-            game.message = std::string("Could not generate this difficulty: ") + error.what();
-        }
+        // A failure here is the generator's own invariant or the bundle's calibration asset:
+        // it is not caught into a string nobody reads, it ends the turn and the program.
+        Sudoku result = generation_.get();
+        result.scores = game.scores;
+        result.player_name = game.player_name;
+        result.dark = game.dark;
+        game = std::move(result);
+        selected_ = 0;
+        hover_ = -1;
+        celebrated_.clear();
+        persist();
+        if (effectively_visible())
+            music_play(game.dark ? "sudoku_night" : "sudoku_day", music_);
         busy_ = false;
         panel(0);
     }
@@ -388,8 +388,15 @@ void SudokuView::tick() {
         invalidate(board_);
 }
 void SudokuView::persist() {
-    if (!game.seed.empty() && !game.save(sudoku_path()))
-        game.message = "Your puzzle is in memory; the local save could not be written.";
+    if (game.seed.empty())
+        return;
+    // A save that cannot be written is a state of the game, shown on the board until a save
+    // succeeds.
+    const bool failed = !game.save(sudoku_path());
+    if (failed != save_failed_) {
+        save_failed_ = failed;
+        invalidate(gf::Dirty::paint);   // the pill sits above the board
+    }
 }
 void SudokuView::edit(int digit, bool note) {
     if (busy_ || panel_ || game.seed.empty())

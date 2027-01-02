@@ -73,7 +73,11 @@ AmbienceVoice::AmbienceVoice(std::uint32_t seed) : state_(seed * 2654435761U + 1
 }
 
 double AmbienceVoice::normal() {
-    return uniform() + uniform() + uniform() + uniform() - 2;
+    const double a = uniform();
+    const double b = uniform();
+    const double c = uniform();
+    const double d = uniform();
+    return a + b + c + d - 2;
 }
 
 double AmbienceVoice::uniform() {
@@ -288,7 +292,10 @@ void AmbienceVoice::render_add(std::span<float> stereo) {
                     const double size = uniform() * 0.35;
                     d.env = 0.3 + 0.9 * size * size;
                     d.decay = 0.9975 + 0.0022 * size;
-                    d.band.tune(1600 + 5000 * (1 - size) * uniform() + 600 * uniform(), 5.0 + 6.0 * uniform());
+                    const double sweep = uniform();
+                    const double lift = uniform();
+                    const double width = uniform();
+                    d.band.tune(1600 + 5000 * (1 - size) * sweep + 600 * lift, 5.0 + 6.0 * width);
                 }
                 double patter = 0;
                 for (Drop& d : drops_) {

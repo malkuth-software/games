@@ -5,7 +5,7 @@ are review candidates because distinguishing subscripts requires a C++ parser.
 Ownership, lifetimes, initialization and kernel design require source review.
 """
 
-# template_harness/harness/check_house_style.py, which CI runs, with two local changes for
+# The devkit harness's harness/harness/check_house_style.py, which CI runs, with two local changes for
 # contributors who have no harness: a default scope, and nested games/ folders left out
 # of a directory walk (name a game folder to check it). Keep the rules equal to it.
 

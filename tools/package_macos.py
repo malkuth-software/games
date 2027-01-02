@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import plistlib
 import re
@@ -11,9 +12,10 @@ import subprocess
 from package_common import (BUNDLE_IDENTIFIER, ROOT, copy_resources, project_version,
                             write_manifest)
 
-# The pinned harness (harness.lock) at template_harness/ in the workspace: its audit of
-# every image's architecture, minimum macOS and C++ runtime.
-HARNESS = ROOT / "template_harness" / "harness"
+# The devkit harness at the commit harness.lock pins (CI checks it out at .devkit/ and
+# names its tool directory DEVKIT_HARNESS): its audit of every image's architecture,
+# minimum macOS and C++ runtime.
+HARNESS = Path(os.environ.get("DEVKIT_HARNESS") or ROOT / ".devkit" / "harness" / "harness")
 
 
 def run(arguments):

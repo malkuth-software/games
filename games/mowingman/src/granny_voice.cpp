@@ -75,7 +75,11 @@ double GrannyVoice::uniform() {
 }
 
 double GrannyVoice::normal() {
-    return uniform() + uniform() + uniform() + uniform() - 2;
+    const double a = uniform();
+    const double b = uniform();
+    const double c = uniform();
+    const double d = uniform();
+    return a + b + c + d - 2;
 }
 
 void GrannyVoice::say(GrannyLine line, double pan) {

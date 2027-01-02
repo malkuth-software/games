@@ -481,8 +481,11 @@ void Voice::noteOn(double midi, double vel, double dur) {
         aux_[7] = 0.5 * p.decay;
         op1_.set(7000);
         const double jf[5] = {5300, 6900, 8200, 9700, 11800};
-        for (int i = 0; i < 5; ++i)
-            ph_[i].set(jf[i] * (0.98 + 0.04 * rng_.uni()), rng_.uni() * TAU);
+        for (int i = 0; i < 5; ++i) {
+            const double frequency = jf[i] * (0.98 + 0.04 * rng_.uni());
+            const double phase = rng_.uni() * TAU;
+            ph_[i].set(frequency, phase);
+        }
         np_ = 5;
         break;
     }
@@ -1128,8 +1131,9 @@ void Voice::tick(double& outL, double& outR) {
         for (int i = 0; i < np_; ++i)
             j += ph_[i].tick();
         double e = expDecay(t, 0.07 * p.decay) * clamp(t / 0.001, 0.0, 1.0);
-        double y = (op1_.hp(rng_.bip()) * 0.35 + j * 0.12 * (0.6 + 0.4 * rng_.uni())) * e * 1.1 *
-                   vcurve(vel_, 1.2);
+        const double hiss = op1_.hp(rng_.bip());
+        const double jingle = 0.6 + 0.4 * rng_.uni();
+        double y = (hiss * 0.35 + j * 0.12 * jingle) * e * 1.1 * vcurve(vel_, 1.2);
         l = r = y;
         break;
     }

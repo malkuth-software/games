@@ -97,7 +97,8 @@ class SettingsStore final {
         std::function<void()> changed;
     };
     SuiteSettings values_{};
-    std::filesystem::path loaded_from_{};
+    // The settings file's location, as generic UTF-8 text, when values_ was loaded.
+    std::u8string loaded_from_{};
     bool loaded_ = false;
     std::vector<Observer> observers_{};
     std::size_t next_id_ = 1;

@@ -8,15 +8,19 @@ on:
 permissions:
   contents: read
   actions: read  # tools/test_reuse.py reads earlier runs' results
+# Runners: a Linux x64 job runs on the self-hosted NUC (the label in the org
+# variable LINUX_X64_RUNNER) for a same-repository event, and on GitHub's
+# ubuntu-24.04 for a fork's pull request or while the variable is unset.
+# The CI freeze (org variable CI_FREEZE=1) skips the jobs that never run on the NUC.
 jobs:
   # On main after a merge: nothing to do when the pull request's run passed on this
   # exact tree (tools/test_reuse.py same-tree).
   gate:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.LINUX_X64_RUNNER || 'ubuntu-24.04' }}
     outputs:
       skip: ${{ steps.tree.outputs.skip }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - id: tree
         env:
           GH_TOKEN: ${{ github.token }}
@@ -24,13 +28,13 @@ jobs:
   prepare:
     needs: gate
     if: needs.gate.outputs.skip != 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.LINUX_X64_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      # The pinned template_harness (harness.lock): the assets package profile.
-      - uses: ./.github/actions/harness-checkout
-      - uses: actions/cache@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The pinned devkit harness (harness.lock) at ./.devkit: harness.toml's assets profile.
+      - uses: ./.github/actions/devkit-checkout
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: runtime-cache
         with:
           path: build/runtime-assets
@@ -48,8 +52,8 @@ jobs:
         if: steps.runtime-cache.outputs.cache-hit != 'true'
         run: |
           echo "HARNESS_TOOLCHAIN_CACHE=$RUNNER_TEMP/linux-llvm" >> "$GITHUB_ENV"
-          python3 template_harness/harness/linux_llvm.py cache-key --cache "$RUNNER_TEMP/linux-llvm" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
+          python3 "$DEVKIT_HARNESS/linux_llvm.py" cache-key --cache "$RUNNER_TEMP/linux-llvm" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: linux-llvm
         if: steps.runtime-cache.outputs.cache-hit != 'true'
         with:
@@ -57,8 +61,8 @@ jobs:
           key: ${{ steps.linux-llvm-key.outputs.key }}
       - name: Install authoring tools
         if: steps.runtime-cache.outputs.cache-hit != 'true'
-        run: sh template_harness/harness/install_linux_ci_packages.sh assets "$RUNNER_TEMP/apt-archives"
-      - uses: actions/cache/save@v4
+        run: sh "$DEVKIT_HARNESS/install_linux_ci_packages.sh" assets "$RUNNER_TEMP/apt-archives"
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: (steps.runtime-cache.outputs.cache-hit != 'true') && steps.linux-llvm-key.outputs.key != '' && steps.linux-llvm.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
         with:
           path: ${{ steps.linux-llvm-key.outputs.path }}
@@ -74,7 +78,7 @@ jobs:
         run: /usr/bin/python3 tools/verify_portable_assets.py --runtime build/runtime-assets
       - name: Archive platform-independent data
         run: tar -czf build/games-runtime-assets.tar.gz -C build/runtime-assets .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: audio-runtime-data
           path: build/games-runtime-assets.tar.gz
@@ -86,151 +90,38 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: windows-2022
-            platform: windows-x64
-            shell: bash
-          - runner: macos-15
-            platform: macos-arm64
-            shell: bash
-          - runner: ubuntu-24.04
-            platform: linux-x64
-            shell: bash
-          - runner: ubuntu-24.04-arm
-            platform: linux-arm64
-            shell: bash
-    runs-on: ${{ matrix.runner }}
+        # The CI freeze (org variable CI_FREEZE=1) keeps the Linux x64 entry only,
+        # the one that runs on the self-hosted NUC (runs-on below). The macos-arm64
+        # entry is built on the Linux build host (owner ruling, 2026-12-23): its
+        # runner is ubuntu-24.04, which runs-on routes to the NUC.
+        include: >-
+          ${{ fromJSON(vars.CI_FREEZE == '1'
+          && '[{"runner": "ubuntu-24.04", "platform": "linux-x64", "shell": "bash"}]'
+          || '[{"runner": "windows-2022", "platform": "windows-x64", "shell": "bash"},
+          {"runner": "ubuntu-24.04", "platform": "macos-arm64", "shell": "bash"},
+          {"runner": "ubuntu-24.04", "platform": "linux-x64", "shell": "bash"},
+          {"runner": "ubuntu-24.04-arm", "platform": "linux-arm64", "shell": "bash"}]') }}
+    runs-on: ${{ matrix.runner == 'ubuntu-24.04' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.LINUX_X64_RUNNER || matrix.runner }}
     timeout-minutes: 30
     defaults:
       run:
         shell: ${{ matrix.shell }}
     steps:
-      - uses: actions/checkout@v4
-      # The pinned template_harness (harness.lock) at ./template_harness.
-      - uses: ./.github/actions/harness-checkout
-      # GUI.Forms lives in its own repository, at gui_forms/; gui_forms.lock pins it.
-      - uses: ./.github/actions/gui-forms-checkout
-      - uses: actions/setup-python@v5
-        if: runner.os == 'Windows'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      # The devkit harness, the pinned LLVM 23.1.7, the Ubuntu packages of harness.toml's
+      # consumer profile and the ccache settings (suite-setup); then devkit.toml's pin
+      # resolved to one green GUI.Forms build, its prebuilt SDK and runtime and the
+      # toolchain (gui-forms-sdk: GAMES_TOOLCHAIN_OPTIONS; macOS cross-built on the
+      # Linux build host, owner ruling 2026-12-23). Nothing of GUI.Forms is compiled.
+      - uses: ./.github/actions/suite-setup
         with:
-          python-version: '3.14'
-      # The Windows tools the harness pins (harness/windows_toolchain.json: LLVM
-      # 23.1.7's, CMake's, Ninja's and ccache's own release archives), checked by
-      # sha256 and put on PATH; the steps run on the runner's Git Bash.
-      - name: Restore the pinned Windows tools
-        if: runner.os == 'Windows'
-        uses: ./template_harness/.github/actions/windows-tools
-      # GUI.Forms' LLVM 23 contract, as in the application workflow.
-      - name: Select Windows compiler
-        if: runner.os == 'Windows'
-        run: |
-          echo "CC=clang" >> "$GITHUB_ENV"
-          echo "CXX=clang++" >> "$GITHUB_ENV"
-      # Windows compiles on STXlib's own runtime, not the runner's Visual C++
-      # STL and Windows SDK (.github/actions/windows-own-runtime).
-      - name: Build the own Windows runtime
-        if: runner.os == 'Windows'
-        uses: ./.github/actions/windows-own-runtime
-      # Our own LLVM package (harness/pinned_toolchain.py: llvm-23.1.7-gf1-macos-arm64 from
-      # malkuth-software/toolchain-cache, pinned by SHA-256 in harness/toolchain.lock),
-      # from actions/cache keyed on its SHA-256: fetched only on a miss.
-      - name: Key the pinned toolchain cache
-        id: pinned-toolchain-key
-        if: runner.os == 'macOS'
-        run: python3 "template_harness/harness/pinned_toolchain.py" cache-key --host macos-arm64 --cache "$RUNNER_TEMP/pinned-toolchain" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
-        id: pinned-toolchain
-        if: steps.pinned-toolchain-key.outputs.key != ''
-        with:
-          path: ${{ steps.pinned-toolchain-key.outputs.path }}
-          key: ${{ steps.pinned-toolchain-key.outputs.key }}
-      - name: Install macOS LLVM 23 compiler
-        if: runner.os == 'macOS'
-        run: |
-          brew install ninja zstd
-          prefix=$(python3 "template_harness/harness/pinned_toolchain.py" path --host macos-arm64 --cache "$RUNNER_TEMP/pinned-toolchain")
-          echo "$prefix/bin" >> "$GITHUB_PATH"
-          # Upstream clang finds no SDK by itself (Homebrew's had a config file for it);
-          # CMake builds that name one (llvm.cmake: the newest 15.x) override this.
-          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)" >> "$GITHUB_ENV"
-          echo "CC=clang" >> "$GITHUB_ENV"
-          echo "CXX=clang++" >> "$GITHUB_ENV"
-          echo "OBJCXX=clang++" >> "$GITHUB_ENV"
-          echo "GUI_FORMS_LLVM_RUNTIME=$PWD/.build/toolchain/llvm-23.1.7-macos14" >> "$GITHUB_ENV"
-      - uses: actions/cache/save@v4
-        if: steps.pinned-toolchain-key.outputs.key != '' && steps.pinned-toolchain.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
-        with:
-          path: ${{ steps.pinned-toolchain-key.outputs.path }}
-          key: ${{ steps.pinned-toolchain-key.outputs.key }}
-      - name: Restore GUI.Forms macOS 14 runtime
-        if: runner.os == 'macOS'
+          linux-profile: consumer
+      - uses: ./.github/actions/gui-forms-sdk
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 tools/restore_toolkit_cache.py macos-arm64
-      # No GUI.Forms release publishes the macOS 14 runtime for a checkpoint
-      # commit (only tested main builds publish one): build it with the harness,
-      # as GUI.Forms' own CI does, when the restore above found none.
-      - name: Build the macOS 14 LLVM runtime when none was restored
-        if: runner.os == 'macOS'
-        run: |
-          if [ ! -f "$GUI_FORMS_LLVM_RUNTIME/runtime-manifest.json" ]; then
-            python3 template_harness/harness/build_macos_runtimes.py --work "$RUNNER_TEMP/llvm-runtimes" --prefix "$GUI_FORMS_LLVM_RUNTIME" --jobs 4
-          fi
-          python3 template_harness/harness/macos_runtime_manifest.py "$GUI_FORMS_LLVM_RUNTIME"
-      # The pinned LLVM (harness/linux_llvm.py), trimmed to what builds read, from
-      # actions/cache keyed on the archive's sha256 and the trim recipe: a job
-      # downloads the 1.2 GB archive only on a miss, and install reuses a hit
-      # only when its tree digest checks.
-      - name: Key the pinned LLVM cache
-        id: linux-llvm-key
-        if: runner.os == 'Linux'
-        run: |
-          echo "HARNESS_TOOLCHAIN_CACHE=$RUNNER_TEMP/linux-llvm" >> "$GITHUB_ENV"
-          python3 template_harness/harness/linux_llvm.py cache-key --cache "$RUNNER_TEMP/linux-llvm" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
-        id: linux-llvm
-        if: runner.os == 'Linux'
         with:
-          path: ${{ steps.linux-llvm-key.outputs.path }}
-          key: ${{ steps.linux-llvm-key.outputs.key }}
-      - name: Install Linux tools
-        if: runner.os == 'Linux'
-        run: |
-          sh template_harness/harness/install_linux_ci_packages.sh core "$RUNNER_TEMP/apt-archives"
-          # GUI.Forms builds against LLVM's libc++ 23 and libc++abi on Linux (cp33; owner, 2026-11-15):
-          # gui_forms/cmake/llvm.cmake passes -stdlib=libc++. The harness script has just installed
-          # LLVM's release archive of the pinned release (harness/linux_llvm.py), which has them and lld.
-          echo "CC=clang" >> "$GITHUB_ENV"
-          echo "CXX=clang++" >> "$GITHUB_ENV"
-      - uses: actions/cache/save@v4
-        if: (runner.os == 'Linux') && steps.linux-llvm-key.outputs.key != '' && steps.linux-llvm.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
-        with:
-          path: ${{ steps.linux-llvm-key.outputs.path }}
-          key: ${{ steps.linux-llvm-key.outputs.key }}
-      # GUI.Forms links the harness's static LLVM 23.1.7 runtime on Linux (one
-      # module, GUI.Forms 2026-11-15; gui_forms/cmake/llvm.cmake refuses a
-      # build without GUI_FORMS_LLVM_RUNTIME): restore it, or build it with the
-      # packages' clang 23 as GUI.Forms' own CI does.
-      - name: Select the Linux LLVM runtime
-        id: linux-runtime
-        if: runner.os == 'Linux'
-        run: |
-          directory="$(python3 template_harness/harness/linux_runtime_manifest.py --directory-name)"
-          echo "GUI_FORMS_LLVM_RUNTIME=$PWD/.build/toolchain/$directory" >> "$GITHUB_ENV"
-          echo "directory=$directory" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
-        if: runner.os == 'Linux'
-        with:
-          path: .build/toolchain/${{ steps.linux-runtime.outputs.directory }}
-          key: linux-llvm-runtime-v1-${{ steps.linux-runtime.outputs.directory }}-${{ hashFiles('template_harness/harness/build_linux_runtimes.py', 'template_harness/harness/linux_runtime_manifest.py') }}
-      - name: Build the static Linux LLVM runtime
-        if: runner.os == 'Linux'
-        run: |
-          if [ ! -f "$GUI_FORMS_LLVM_RUNTIME/runtime-manifest.json" ]; then
-            python3 template_harness/harness/build_linux_runtimes.py --work "$RUNNER_TEMP/llvm-runtimes" --prefix "$GUI_FORMS_LLVM_RUNTIME" --jobs 4
-          fi
-          python3 template_harness/harness/linux_runtime_manifest.py "$GUI_FORMS_LLVM_RUNTIME"
-      - uses: actions/download-artifact@v4
+          platform: ${{ matrix.platform }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: audio-runtime-data
           path: build/data
@@ -238,26 +129,21 @@ jobs:
         run: |
           mkdir -p build/runtime
           tar -xzf build/data/games-runtime-assets.tar.gz -C build/runtime
-      # Pinned dependency sources (miniaudio) are fetched once and kept;
+      # Pinned dependency sources fetched by the configure are kept;
       # a changed pin repopulates only that dependency.
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             .build/fetch/*-src
             .build/fetch/*-subbuild
-            # GUI.Forms' own pins (gui_forms_stx at stx.lock's commit, ...) move with
-            # gui_forms.lock; a restored older checkout lacks the new commit, and
-            # FETCHCONTENT_UPDATES_DISCONNECTED refuses to fetch it.
-            !.build/fetch/gui_forms_*-src
-            !.build/fetch/gui_forms_*-subbuild
-          key: fetch-v2-${{ matrix.platform }}-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'tests/portable_*/CMakeLists.txt', 'gui_forms/cmake/Audio.cmake') }}
-          restore-keys: fetch-v2-${{ matrix.platform }}-
-      - name: Configure source-only audio consumer tests
+          key: fetch-v3-${{ matrix.platform }}-${{ hashFiles('CMakeLists.txt', 'cmake/*.cmake', 'tests/portable_*/CMakeLists.txt') }}
+          restore-keys: fetch-v3-${{ matrix.platform }}-
+      # The build guard (cmake/GuiFormsSdk.cmake) stops a configure that would compile
+      # GUI.Forms or miss the SDK.
+      - name: Configure the audio consumer tests against the SDK
         run: >-
           cmake -S tests/portable_audio -B build/audio -G Ninja
-          -DCMAKE_BUILD_TYPE=Release -DGUI_FORMS_BUILD_TESTS=ON
-          -DGAMES_AUDIO_SOURCE_DIR="$PWD/gui_forms"
-          ${WINDOWS_TOOLCHAIN_OPTIONS:--DCMAKE_TOOLCHAIN_FILE=$PWD/gui_forms/cmake/llvm.cmake}
+          -DCMAKE_BUILD_TYPE=Release $GAMES_TOOLCHAIN_OPTIONS
           -DFETCHCONTENT_BASE_DIR="$PWD/.build/fetch" -DFETCHCONTENT_UPDATES_DISCONNECTED=ON
           -DGAMES_AUDIO_ASSET_DIR="$PWD/build/runtime"
       - name: Build shared audio and game adapters
@@ -266,4 +152,4 @@ jobs:
       # link command and link map, and every program's and DLL's imports.
       - name: Prove the Windows build read only the own runtime
         if: runner.os == 'Windows'
-        run: python gui_forms/tools/own_runtime.py evidence --build build/audio --dlls build/audio
+        run: python -B .ci/gui_forms-tools/tools/own_runtime.py evidence --build build/audio --dlls build/audio

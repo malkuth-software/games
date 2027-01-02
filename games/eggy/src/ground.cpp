@@ -216,7 +216,12 @@ void paint(Tex& t, std::vector<float>& h, const Recipe& r, std::uint64_t seed) {
             blend(x, y, fc, 1, .5f); blend(x + 1, y, shade(fc, .85f), 1, .4f); blend(x, y + 1, shade(fc, .8f), 1, .4f); blend(x + 1, y + 1, hex(0xFFE14D), .6f, .4f);
         }
     if (r.ov & sparkle)
-        for (int i = 0; i < D * 12; ++i) blend(g.below(N), g.below(N), g.uni() < .7 ? c1 : c2, .9f, .1f);
+        for (int i = 0; i < D * 12; ++i) {
+            const int x = g.below(N);
+            const int y = g.below(N);
+            const Col fleck = g.uni() < .7 ? c1 : c2;
+            blend(x, y, fleck, .9f, .1f);
+        }
     // bake the noise bump: light from the upper left, depth from the height map
     for (int y = 0; y < N; ++y)
         for (int x = 0; x < N; ++x) {

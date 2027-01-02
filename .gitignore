@@ -8,17 +8,14 @@
 
 __pycache__/
 
-# The harness workspace (the product is the workspace root): the pinned harness,
-# the notes clones, the in-house projects clone and CI state.
-/template_harness/
+# The workspace layout (harness.toml, source_dir "."): the devkit harness
+# (harness.lock), the prebuilt GUI.Forms SDK, the pinned tools, CI state and the
+# bootstrap's notes and projects clones sit inside this checkout.
+/.devkit/
+/.sdk/
 /notes/
 /notes-*/
 /projects/
 /.ci/
 /.toolchain/
 /.bootstrap/
-
-# A GUI.Forms checkout at the workspace root (CI checks the pin out here; a local
-# build may use a worktree at the pin).
-/gui_forms/
-/gui_forms_main/

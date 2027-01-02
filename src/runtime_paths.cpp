@@ -52,6 +52,12 @@ std::string asset_directory() {
     if (!override_path.empty()) { return override_path.string(); }
     throw std::runtime_error("Games assets were not initialized.");
 }
+std::u8string asset_directory_text() {
+    if (!assets.empty()) { return assets.generic_u8string(); }
+    std::u8string override_text = environment_path("GAMES_ASSET_DIR").generic_u8string();
+    if (!override_text.empty()) { return override_text; }
+    throw std::runtime_error("Games assets were not initialized.");
+}
 std::filesystem::path state_directory() {
 #ifdef _WIN32
     const wchar_t* isolated = _wgetenv(L"GAMES_STATE_DIR");

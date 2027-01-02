@@ -113,9 +113,10 @@ def listing(build: Path) -> dict:
 
 
 def design(test: dict) -> bool:
-    # Deterministic game mechanics, run at design time (ctest -L design); CI leaves them out.
+    # Deterministic game mechanics, run at design time (ctest -L design), and timing tests,
+    # which keep their own proofs (tools/timing_proof.py): CI's reuse leaves both out.
     for item in test.get("properties", []):
-        if item.get("name") == "LABELS" and "design" in item.get("value", []):
+        if item.get("name") == "LABELS" and {"design", "timing"} & set(item.get("value", [])):
             return True
     return False
 
