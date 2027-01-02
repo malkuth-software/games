@@ -305,7 +305,11 @@ jobs:
     # The CI freeze leaves the macOS build out of application's matrix (above), and
     # this job with it, unless the run publishes.
     if: vars.CI_FREEZE != '1' || needs.prepare.outputs.publish == 'true'
-    runs-on: macos-15
+    # The organization's Mac appliance (vars.MACOS_PACKAGE_RUNNER, its package label) for
+    # this repository's own branches; a fork's pull request, or no appliance, runs on
+    # GitHub's macos-15. The job compiles nothing and needs no secret (GUI.Forms
+    # docs/build-on/set-up-a-mac-appliance.md).
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.MACOS_PACKAGE_RUNNER || 'macos-15' }}
     timeout-minutes: 20
     env:
       GAMES_BUILD_DIR: .build/native-macos-arm64/games
