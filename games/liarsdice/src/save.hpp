@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <stxlib/path.hpp>
 
 namespace ld {
 
@@ -44,7 +45,7 @@ struct Ledger {
 
 std::string serialize(const Ledger& l);
 bool parse(const std::string& text, Ledger& l);
-bool save_ledger(const std::string& path, const Ledger& l);
-bool load_ledger(const std::string& path, Ledger& l);
+bool save_ledger(const stxlib::Path& path, const Ledger& l);
+bool load_ledger(const stxlib::Path& path, Ledger& l);
 
 }  // namespace ld

@@ -302,10 +302,11 @@ SettingsStore& SettingsStore::shared() {
     return store;
 }
 const SuiteSettings& SettingsStore::values() {
-    const std::filesystem::path path = suite_settings_path();
-    if (!loaded_ || path != loaded_from_) {
+    // The state folder can change between reads (GAMES_STATE_DIR), so the location is asked each time.
+    std::u8string location = suite_settings_path().generic_u8string();
+    if (!loaded_ || location != loaded_from_) {
         values_ = load_suite_settings();
-        loaded_from_ = path;
+        loaded_from_ = std::move(location);
         loaded_ = true;
     }
     return values_;

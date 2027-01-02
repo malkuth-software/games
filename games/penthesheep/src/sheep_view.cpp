@@ -16,7 +16,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -25,10 +24,8 @@ namespace sh {
 namespace {
 const Col kInk = hex(0x2A2A20), kCream = hex(0xFFF8E8), kBar = hex(0x3A5A2A), kGold = hex(0xF0C040), kLeaf = hex(0x5A8A3A);
 
-std::filesystem::path save_path(bool dev) {
-    const char* name = dev ? "pen_the_sheep-dev-v1.txt" : "pen_the_sheep-v1.txt";
-    if (const char* dir = std::getenv("GAMES_STATE_DIR")) return std::filesystem::path(dir) / name;
-    return games::state_directory() / name;
+std::optional<stxlib::Path> save_path(bool dev) {
+    return games::state_file(dev ? "pen_the_sheep-dev-v1.txt" : "pen_the_sheep-v1.txt");
 }
 std::uint64_t fnv(const std::string& s) {
     std::uint64_t h = 14695981039346656037ULL;
@@ -265,11 +262,14 @@ void SheepView::persist() {
     const std::string body = o.str();
     const std::string all = "PENSHEEP1\n" + body + "check=" + std::to_string(fnv(body)) + "\n";
     // The suite's one save writer: replaced only by a whole file; owed until it is in place.
-    if (::games::replace_file(save_path(opt_.dev), all)) dirty_ = false;
+    const std::optional<stxlib::Path> path = save_path(opt_.dev);
+    if (path && ::games::replace_file(*path, all)) dirty_ = false;
 }
 
 bool SheepView::load() {
-    const std::optional<std::string> read = ::games::read_file_bounded(save_path(opt_.dev), 65536);
+    const std::optional<stxlib::Path> path = save_path(opt_.dev);
+    if (!path) return false;
+    const std::optional<std::string> read = ::games::read_file_bounded(*path, 65536);
     if (!read) return false;
     const std::string& all = *read;
     if (all.rfind("PENSHEEP1\n", 0) != 0) return false;

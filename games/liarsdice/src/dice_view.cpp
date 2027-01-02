@@ -1,5 +1,6 @@
 #include "help_route.hpp"
 #include "runtime_paths.hpp"
+#include "game_data.hpp"
 #include "dice_view.hpp"
 #include "game_text.hpp"
 
@@ -16,7 +17,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <filesystem>
 
 namespace ld {
 
@@ -24,10 +24,8 @@ namespace {
 const Col kInk = hex(0x10181C), kParch = hex(0xEFE4C8), kParchDark = hex(0xD8C8A0), kBrass = hex(0xD0A848), kSea = hex(0x0E2A30), kRed = hex(0xC03030),
           kFoam = hex(0xD8F0EC), kGreen = hex(0x3AA060);
 
-std::string save_path(bool dev) {
-    const char* name = dev ? "liars_dice-dev-v1.txt" : "liars_dice-v1.txt";
-    if (const char* dir = std::getenv("GAMES_STATE_DIR")) return (std::filesystem::path(dir) / name).string();
-    return (games::state_directory() / name).string();
+std::optional<stxlib::Path> save_path(bool dev) {
+    return games::state_file(dev ? "liars_dice-dev-v1.txt" : "liars_dice-v1.txt");
 }
 std::string cap(std::string s) { if (!s.empty() && s[0] >= 'a' && s[0] <= 'z') s[0] = static_cast<char>(s[0] - 32); return s; }
 std::string years(int y) { return std::to_string(y) + (y == 1 ? " year" : " years"); }
@@ -47,7 +45,8 @@ DiceView::DiceView(gf::StableId id, Options opt) : gf::Control(std::move(id)), o
         set_authored_surface_material(none);
     }
     accessible_name = "Liar's Dice in Davy Jones' locker. Bid on how many dice show a face, ones wild, or call the last bid a lie.";
-    if (!load_ledger(save_path(opt_.dev), L_)) {
+    const std::optional<stxlib::Path> path = save_path(opt_.dev);
+    if (!path || !load_ledger(*path, L_)) {
         L_ = Ledger{};
         L_.offer_seed = static_cast<std::uint64_t>(wall_clock() * 1000) ^ 0xD1CEULL;
     }
@@ -416,7 +415,8 @@ void DiceView::say(int seat, const std::string& text, double life) {
 
 void DiceView::persist() {
     L_.rng = rng_.s;
-    if (save_ledger(save_path(opt_.dev), L_)) dirty_ = false;   // owed until the file is in place
+    const std::optional<stxlib::Path> path = save_path(opt_.dev);
+    if (path && save_ledger(*path, L_)) dirty_ = false;   // owed until the file is in place
 }
 
 void DiceView::play(const std::string& name, float gain, float rate) {

@@ -14,7 +14,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <optional>
@@ -32,10 +31,9 @@ constexpr int kLook = 0;  // the house's look: A, white iron on a summer afterno
 
 std::uint64_t seed_now() { return static_cast<std::uint64_t>(wall_clock() * 1000) ^ 0x9A770CULL; }
 
-std::filesystem::path save_path(bool dev, int version) {
+std::optional<stxlib::Path> save_path(bool dev, int version) {
     const std::string name = std::string("parrots_table") + (dev ? "-dev" : "") + "-v" + std::to_string(version) + ".txt";
-    if (const char* dir = std::getenv("GAMES_STATE_DIR")) return std::filesystem::path(dir) / name;
-    return games::state_directory() / name;
+    return games::state_file(name);
 }
 std::uint64_t fnv(const std::string& s) {
     std::uint64_t h = 14695981039346656037ULL;
@@ -43,8 +41,9 @@ std::uint64_t fnv(const std::string& s) {
     return h;
 }
 // a saved file's body, its header and checksum checked; empty if it doesn't hold
-std::string read_checked(const std::filesystem::path& p, const std::string& header) {
-    const std::optional<std::string> read = ::games::read_file_bounded(p, 16384);
+std::string read_checked(const std::optional<stxlib::Path>& p, const std::string& header) {
+    if (!p) return {};
+    const std::optional<std::string> read = ::games::read_file_bounded(*p, 16384);
     if (!read) return {};
     const std::string& all = *read;
     if (all.rfind(header, 0) != 0) return {};
@@ -387,7 +386,8 @@ void TableView::persist() {
     std::string body = o.str();
     body = "PARROTS2\n" + body + "check=" + std::to_string(fnv(body)) + "\n";
     // The suite's one save writer: replaced only by a whole file; owed until it is in place.
-    if (::games::replace_file(save_path(opt_.dev, 2), body)) dirty_ = false;
+    const std::optional<stxlib::Path> path = save_path(opt_.dev, 2);
+    if (path && ::games::replace_file(*path, body)) dirty_ = false;
 }
 
 bool TableView::load() {

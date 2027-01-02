@@ -46,7 +46,7 @@ void mini_symbol(Canvas& c, int color, double x, double y, double r, Col col) {
 }
 }  // namespace
 
-FourPegsView::FourPegsView(gf::StableId id, Options opt) : gf::Control(std::move(id)), opt_(opt), board_(seed_now()), actor_(seed_now() ^ 0x5EED), drag_(*this) {
+FourPegsView::FourPegsView(gf::StableId id, Options opt) : gf::Control(std::move(id)), opt_(opt), board_(seed_now()), actor_(seed_now() ^ 0x5EED), draws_(stxlib::random::seed_from_number(seed_now() ^ 0xC11BULL)), drag_(*this) {
     focusable = true;
     drag_.callbacks.plan = gf::Delegate<gf::DragPlan&>::bind<FourPegsView, &FourPegsView::plan_drag>(*this);
     drag_.callbacks.preview =
@@ -219,7 +219,8 @@ void FourPegsView::place(int slot, int color) {
     if (checking_ || board_.over() || slot < 0) return;
     if (board_.set(slot, color)) {
         st_.console.pop[static_cast<size_t>(slot)] = 1;
-        play("fp_place_0" + std::to_string(1 + std::rand() % 3), .9f, .97f + .06f * static_cast<float>(color) / kColors);
+        const int clip = 1 + draw_below(3);
+        play("fp_place_0" + std::to_string(clip), .9f, .97f + .06f * static_cast<float>(color) / kColors);
         actor_.placed(slot);
         dirty_ = true;
     }
@@ -293,10 +294,11 @@ void FourPegsView::speech_tick(double dt) {
     const bool typing = say_shown_ < static_cast<int>(say_text_.size());
     actor_.set_talking(typing);
     // his voice: a low murmured syllable every few letters
-    if (typing && sp.gesture != Gesture::triumph && say_shown_ / 3 != before / 3 && say_text_[static_cast<size_t>(say_shown_)] != ' ')
-        const int clip = 1 + std::rand() % 8;
-        const float rate = .94f + .1f * static_cast<float>(std::rand() % 100) / 100;
+    if (typing && sp.gesture != Gesture::triumph && say_shown_ / 3 != before / 3 && say_text_[static_cast<size_t>(say_shown_)] != ' ') {
+        const int clip = 1 + draw_below(8);
+        const float rate = .94f + .1f * static_cast<float>(draw_below(100)) / 100;
         play("fp_voice_0" + std::to_string(clip), .5f, rate);
+    }
     if (say_age_ > say_text_.size() / 30.0 + sp.hold + .6) {
         actor_.speech.pop_front();
         say_text_.clear();
@@ -734,6 +736,11 @@ void FourPegsView::key_down(gf::KeyEventArgs& e) {
     if (k == K::s && !opt_.hosted) { action("sound"); e.handled = true; return; }
 }
 
+// A draw in [0, bound), for the sounds' clip and rate; bound is positive.
+int FourPegsView::draw_below(int bound) {
+    return static_cast<int>(stxlib::random::uniform_below(draws_, static_cast<stxlib::u64>(bound)));
+}
+
 // Committed text, for the name entry.
 void FourPegsView::on_key_press(gf::KeyPressEventArgs& e) {
     gf::Control::on_key_press(e);
@@ -742,7 +749,8 @@ void FourPegsView::on_key_press(gf::KeyPressEventArgs& e) {
         if (name_entry_.size() >= 12) break;
         if (std::isalnum(static_cast<unsigned char>(c)) || c == ' ' || c == '-' || c == '.') {
             name_entry_ += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-            play("ui_name_key_0" + std::to_string(1 + std::rand() % 3), .6f);
+            const int clip = 1 + draw_below(3);
+            play("ui_name_key_0" + std::to_string(clip), .6f);
         }
     }
     e.handled = true;

@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -178,12 +177,12 @@ bool parse(const std::string& all, Ledger& out) {
     return true;
 }
 
-bool save_ledger(const std::string& path, const Ledger& l) {
-    return ::games::replace_file(std::filesystem::path(path), serialize(l));   // the suite's one save writer
+bool save_ledger(const stxlib::Path& path, const Ledger& l) {
+    return ::games::replace_file(path, serialize(l));   // the suite's one save writer
 }
 
-bool load_ledger(const std::string& path, Ledger& l) {
-    const std::optional<std::string> read = ::games::read_file_bounded(std::filesystem::path(path), 65536);
+bool load_ledger(const stxlib::Path& path, Ledger& l) {
+    const std::optional<std::string> read = ::games::read_file_bounded(path, 65536);
     if (!read) return false;
     return parse(*read, l);
 }

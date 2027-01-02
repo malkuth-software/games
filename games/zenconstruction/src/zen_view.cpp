@@ -15,7 +15,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <filesystem>
 #include <fstream>
 #include <optional>
 #include <sstream>
@@ -41,9 +40,8 @@ const Col kInk = hex(0x2A241E);
 const Col kPaper = hex(0xFBF6EA);
 const Col kTimber = hex(0x8A6440);
 
-std::string save_path(bool dev) {
-    const char* name = dev ? "zen_construction-dev-v1.txt" : "zen_construction-v1.txt";
-    return (games::state_directory() / name).string();
+std::optional<stxlib::Path> save_path(bool dev) {
+    return games::state_file(dev ? "zen_construction-dev-v1.txt" : "zen_construction-v1.txt");
 }
 
 std::uint64_t fnv(const std::string& text) {
@@ -344,7 +342,8 @@ void ZenView::persist() {
     const std::string all = "ZENC1\n" + text + "check=" + std::to_string(fnv(text)) + "\n";
     // The suite's one save writer: the file is replaced only by a whole one, and the save stays
     // owed until the writer says it is in place.
-    if (::games::replace_file(std::filesystem::path(save_path(options_.dev)), all)) {
+    const std::optional<stxlib::Path> path = save_path(options_.dev);
+    if (path && ::games::replace_file(*path, all)) {
         dirty_save_ = false;
     }
 }
@@ -352,40 +351,33 @@ void ZenView::persist() {
 namespace {
 // The whole save, at most this long: some hundred worksites of the most rocks a site holds.
 constexpr std::size_t kSaveLimit = 16u * 1024u * 1024u;
-
-// A save that is there but not admitted is moved aside, so the next save cannot replace it.
-void set_aside(const std::string& path) {
-    std::error_code error;
-    if (std::filesystem::exists(path, error)) {
-        std::filesystem::rename(path, path + ".refused", error);
-    }
-}
 }  // namespace
 
 bool ZenView::load() {
-    const std::string path = save_path(options_.dev);
-    std::error_code error;
-    if (!std::filesystem::exists(path, error)) {
+    const std::optional<stxlib::Path> located = save_path(options_.dev);
+    if (!located || !::games::file_present(*located)) {
         return false;
     }
-    const std::optional<std::string> read = ::games::read_file_bounded(std::filesystem::path(path), kSaveLimit);
+    // A save that is there but not admitted is moved aside, so the next save cannot replace it.
+    const stxlib::Path& path = *located;
+    const std::optional<std::string> read = ::games::read_file_bounded(path, kSaveLimit);
     if (!read) {
-        set_aside(path);
+        ::games::set_aside_file(path);
         return false;
     }
     const std::string& all = *read;
     if (all.rfind("ZENC1\n", 0) != 0) {
-        set_aside(path);
+        ::games::set_aside_file(path);
         return false;
     }
     const size_t check = all.rfind("check=");
     if (check == std::string::npos || check < 6) {
-        set_aside(path);
+        ::games::set_aside_file(path);
         return false;
     }
     const std::string body = all.substr(6, check - 6);
     if (std::to_string(fnv(body)) + "\n" != all.substr(check + 6)) {
-        set_aside(path);
+        ::games::set_aside_file(path);
         return false;
     }
     std::istringstream in(body);
@@ -404,7 +396,7 @@ bool ZenView::load() {
                 // The block is admitted here; its rocks are made only for the site that opens.
                 std::optional<SiteSave> site = admit_site(block);
                 if (!site) {
-                    set_aside(path);
+                    ::games::set_aside_file(path);
                     return false;
                 }
                 SavedSite saved;
@@ -431,14 +423,14 @@ bool ZenView::load() {
             sound = false;
         } else if (line.rfind("company=", 0) == 0) {
             if (line.size() - 8 > kMaxCompanyBytes) {
-                set_aside(path);
+                ::games::set_aside_file(path);
                 return false;
             }
             company = line.substr(8);
         }
     }
     if (inside || sites.empty()) {
-        set_aside(path);
+        ::games::set_aside_file(path);
         return false;
     }
     music_ = music;

@@ -15,7 +15,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <filesystem>
 #include <fstream>
 #include <sstream>
 
@@ -23,10 +22,8 @@ namespace kk {
 
 namespace {
 const Col kCream = hex(0xFFFCF3), kInk = hex(0x1F1A17), kGold = hex(0xC9A24E), kRed = hex(0xC8382A);
-std::string save_path(bool dev) {
-    const char* name = dev ? "koikoi-dev-v1.txt" : "koikoi-v1.txt";
-    if (const char* dir = std::getenv("GAMES_STATE_DIR")) return (std::filesystem::path(dir) / name).string();
-    return (games::state_directory() / name).string();
+std::optional<stxlib::Path> save_path(bool dev) {
+    return games::state_file(dev ? "koikoi-dev-v1.txt" : "koikoi-v1.txt");
 }
 std::uint64_t fnv(const std::string& s) {
     std::uint64_t h = 14695981039346656037ULL;
@@ -384,12 +381,15 @@ void KoiView::persist() {
     body += "next_opponent=" + std::to_string(next_opponent_) + "\nsound=" + (sound_ ? "1" : "0") + "\nmusic=" + (music_ ? "1" : "0") + "\n";
     const std::string all = "KOIKOI1\n" + body + "check=" + std::to_string(fnv(body)) + "\n";
     // The suite's one save writer: replaced only by a whole file; owed until it is in place.
-    if (::games::replace_file(std::filesystem::path(save_path(opt_.dev)), all)) dirty_ = false;
+    const std::optional<stxlib::Path> path = save_path(opt_.dev);
+    if (path && ::games::replace_file(*path, all)) dirty_ = false;
 }
 
 bool KoiView::load() {
     // A save is a few kilobytes; a file past 64 KiB is not one and is not read.
-    const std::optional<std::string> read = ::games::read_file_bounded(std::filesystem::path(save_path(opt_.dev)), 65536);
+    const std::optional<stxlib::Path> path = save_path(opt_.dev);
+    if (!path) return false;
+    const std::optional<std::string> read = ::games::read_file_bounded(*path, 65536);
     if (!read) return false;
     const std::string& all = *read;
     if (all.rfind("KOIKOI1\n", 0) != 0) return false;
