@@ -44,7 +44,7 @@ void collect(games::TextRequests& requests, gui_forms::TextMaskSession& session)
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
 }
-void exercise(gui_forms::TextMaskService& service, const gui_forms::EncodedFontLease& fonts) {
+void exercise(gui_forms::TextMaskService& service, const gui_forms::TextMaskFontBank& fonts) {
     std::unique_ptr<gui_forms::TextMaskSession> session{};
     gui_forms::TextMaskResult result = service.open_session(nullptr, session);
     require(result.status == TextMaskStatus::success, "Open real production text-mask session");
@@ -114,9 +114,9 @@ int main(const int argc, char** const argv) {
     try {
         require(argc == 2, "Pass the provider's Carlito font fixture");
         const std::vector<std::byte> bytes = read_font(argv[1]);
-        const std::array<gui_forms::PreparedFontSource, 1> sources{{{.encoded = bytes}}};
+        const std::array<gui_forms::TextMaskFontSource, 1> sources{{{.encoded = bytes}}};
         gui_forms::TextMaskService service{};
-        gui_forms::EncodedFontLease fonts{};
+        gui_forms::TextMaskFontBank fonts{};
         const gui_forms::TextMaskResult registered = service.create_font_bank(sources, fonts);
         require(registered.status == TextMaskStatus::success, "Register bounded real encoded font");
         exercise(service, fonts);
