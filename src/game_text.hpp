@@ -43,10 +43,10 @@ public:
     void set_wake(PacedFrames::Wake wake);
 private:
     // Posted by the text service's worker when masks are done (open_session's wake).
-    class WakeTarget final : public gui_forms::PreparedTextWakeTarget {
+    class WakeTarget final : public gui_forms::TextMaskWakeTarget {
     public:
         void set(PacedFrames::Wake wake);
-        void post_prepared_text_wake() noexcept override;
+        void post_text_mask_wake() noexcept override;
     private:
         std::mutex mutex_;
         PacedFrames::Wake wake_;
@@ -55,7 +55,7 @@ private:
     // wake target, which must outlive the session.
     WakeTarget wake_target_{};
     gui_forms::TextMaskService service_{};
-    gui_forms::EncodedFontLease fonts_{};
+    gui_forms::TextMaskFontBank fonts_{};
     std::unique_ptr<gui_forms::TextMaskSession> session_{};
     std::unique_ptr<TextRequests> requests_{};
     bool ready_{false};

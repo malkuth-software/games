@@ -37,7 +37,7 @@ GameText::GameText(const std::filesystem::path& directory, const std::string& fa
     const std::array<std::string, 6> names{family + "-Regular.ttf", family + "-Bold.ttf",
         "Cousine-Regular.ttf", "Cousine-Bold.ttf", "Carlito-Regular.ttf", "Carlito-Bold.ttf"};
     std::array<std::vector<std::byte>, 6> bytes{};
-    std::array<gui_forms::PreparedFontSource, 6> sources{};
+    std::array<gui_forms::TextMaskFontSource, 6> sources{};
     for (std::size_t index = 0; index < names.size(); ++index) {
         bytes[index] = read_font(directory / names[index]);
         sources[index].encoded = bytes[index];
@@ -55,7 +55,7 @@ void GameText::WakeTarget::set(PacedFrames::Wake wake) {
     const std::lock_guard<std::mutex> lock(mutex_);
     wake_ = std::move(wake);
 }
-void GameText::WakeTarget::post_prepared_text_wake() noexcept {
+void GameText::WakeTarget::post_text_mask_wake() noexcept {
     PacedFrames::Wake wake;
     {
         const std::lock_guard<std::mutex> lock(mutex_);

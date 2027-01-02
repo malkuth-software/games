@@ -4,7 +4,7 @@
 #include <utility>
 
 namespace games {
-TextRequests::TextRequests(gui_forms::TextMaskSession& session, gui_forms::EncodedFontLease fonts)
+TextRequests::TextRequests(gui_forms::TextMaskSession& session, gui_forms::TextMaskFontBank fonts)
     : session_(session), fonts_(std::move(fonts)) {}
 TextRequests::~TextRequests() { static_cast<void>(cancel_all()); }
 

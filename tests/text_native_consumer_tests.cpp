@@ -26,7 +26,7 @@ std::vector<std::byte> read_font(const std::filesystem::path& path) {
 }
 struct Fixture final {
     gui_forms::TextMaskService service{};
-    gui_forms::EncodedFontLease fonts{};
+    gui_forms::TextMaskFontBank fonts{};
     std::unique_ptr<gui_forms::TextMaskSession> session{};
     std::unique_ptr<games::TextRequests> requests{};
     explicit Fixture(const std::filesystem::path& directory) {

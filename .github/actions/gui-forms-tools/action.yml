@@ -21,12 +21,13 @@ runs:
         ref: ${{ inputs.revision }}
         path: .ci/gui_forms-tools
         persist-credentials: false
+        # Cone mode: the NUC runners' git makes no .git/info, which the
+        # non-cone mode writes into; a cone checkout keeps the root files
+        # (stx.lock, harness.lock) with the directories.
         sparse-checkout: |
           tools
           cmake
-          stx.lock
-          harness.lock
-        sparse-checkout-cone-mode: false
+        sparse-checkout-cone-mode: true
     # GUI.Forms' tools find template_harness beside their checkout
     # (tools/harness_link.py: <checkout>/../template_harness, here
     # .ci/template_harness) at the commit its harness.lock pins, as GUI.Forms'
