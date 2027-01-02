@@ -195,12 +195,14 @@ int main() {
         CHECK(!load("nonsense", b));
         // Save admission, the class: a saved round no play reaches is refused at load. The round
         // above (the negative control) loaded; each line below makes it one the rules never make.
+        // The plays above stop at a choice, so a card is waiting there.
+        CHECK((s.phase == Phase::choose_hand || s.phase == Phase::choose_draw) && s.pending >= 0);
         const std::string text = save(s);
         const char* crafted[] = {
             "pending=48",       // a card past the deck
             "pending=-7",
             "pending=5",        // a card waiting with no choice to make
-            "phase=1",          // a choice to make with no card waiting
+            "pending=-1",       // a choice to make with no card waiting (the round stops at a choice)
             "winner=7",         // a winner past the table
             "choices=0,0",
         };
